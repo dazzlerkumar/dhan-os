@@ -1,6 +1,13 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import PageWrapper from "@/components/layout/page-wrapper";
 import { getCurrentMonth } from "@/lib/formatters";
 import type {
@@ -9,6 +16,7 @@ import type {
   TransactionSummary,
 } from "@/types/transactions";
 import ExpenseBreakdown from "./_components/expense-breakdown";
+import QuickEntryBar from "./_components/quick-entry-bar";
 import RecurringSpendsCard from "./_components/recurring-spends-card";
 import TransactionDialog from "./_components/transaction-dialog";
 import TransactionMetrics from "./_components/transaction-metrics";
@@ -18,6 +26,7 @@ import TransactionsHeader from "./_components/transactions-header";
 interface CategoryItem {
   id: number;
   name: string;
+  defaultType?: "fixed" | "variable";
   color: string | null;
 }
 
@@ -25,6 +34,7 @@ interface PaymentMethodItem {
   id: number;
   name: string;
   kind: string;
+  active?: boolean;
 }
 
 function TransactionsContent() {
@@ -63,6 +73,13 @@ function TransactionsContent() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] =
     useState<TransactionItem | null>(null);
+  const [breakdownRefreshKey, setBreakdownRefreshKey] = useState(0);
+  const quickEntryRef = useRef<HTMLInputElement>(null);
+
+  const activePaymentMethods = useMemo(
+    () => paymentMethods.filter((method) => method.active !== false),
+    [paymentMethods],
+  );
 
   // Load categories and payment methods
   useEffect(() => {
@@ -196,6 +213,7 @@ function TransactionsContent() {
       if (res.ok) {
         fetchTransactions();
         fetchSummary(selectedMonth);
+        setBreakdownRefreshKey((prev) => prev + 1);
       }
     } catch {
       // Handled silently
@@ -210,6 +228,20 @@ function TransactionsContent() {
   const handleOpenAddModal = () => {
     setEditingTransaction(null);
     setIsDialogOpen(true);
+  };
+
+  const handleFocusQuickEntry = () => {
+    quickEntryRef.current?.focus();
+    quickEntryRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  };
+
+  const handleTransactionMutated = () => {
+    fetchTransactions();
+    fetchSummary(selectedMonth);
+    setBreakdownRefreshKey((prev) => prev + 1);
   };
 
   const handleExport = async () => {
@@ -273,9 +305,23 @@ function TransactionsContent() {
       <TransactionsHeader
         selectedMonth={selectedMonth}
         onSelectMonth={handleMonthChange}
-        onOpenAddModal={handleOpenAddModal}
+        onOpenAddModal={handleFocusQuickEntry}
         onExport={handleExport}
         isExporting={isExporting}
+      />
+
+      <QuickEntryBar
+        selectedMonth={selectedMonth}
+        categories={categories}
+        paymentMethods={activePaymentMethods}
+        descriptionInputRef={quickEntryRef}
+        onSaved={(savedDate) => {
+          if (savedDate.startsWith(selectedMonth)) {
+            handleTransactionMutated();
+          }
+        }}
+        onJumpToMonth={handleMonthChange}
+        onOpenFullModal={handleOpenAddModal}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -327,14 +373,14 @@ function TransactionsContent() {
 
         {/* Side Rail */}
         <div className="space-y-6 lg:col-span-4">
-          <ExpenseBreakdown selectedMonth={selectedMonth} />
+          <ExpenseBreakdown
+            selectedMonth={selectedMonth}
+            refreshKey={breakdownRefreshKey}
+          />
           <RecurringSpendsCard
             categories={categories}
-            paymentMethods={paymentMethods}
-            onTransactionLogged={() => {
-              fetchTransactions();
-              fetchSummary(selectedMonth);
-            }}
+            paymentMethods={activePaymentMethods}
+            onTransactionLogged={handleTransactionMutated}
           />
         </div>
       </div>
@@ -347,11 +393,10 @@ function TransactionsContent() {
         }}
         transaction={editingTransaction}
         categories={categories}
-        paymentMethods={paymentMethods}
-        onSuccess={() => {
-          fetchTransactions();
-          fetchSummary(selectedMonth);
-        }}
+        paymentMethods={
+          editingTransaction ? paymentMethods : activePaymentMethods
+        }
+        onSuccess={handleTransactionMutated}
       />
     </PageWrapper>
   );

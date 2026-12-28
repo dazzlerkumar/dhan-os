@@ -6,6 +6,7 @@ import type { CategoryBreakdownItem } from "@/types/transactions";
 
 interface ExpenseBreakdownProps {
   selectedMonth: string;
+  refreshKey?: number;
 }
 
 const DEFAULT_CHART_COLORS = [
@@ -21,12 +22,14 @@ const DEFAULT_CHART_COLORS = [
 
 export default function ExpenseBreakdown({
   selectedMonth,
+  refreshKey = 0,
 }: ExpenseBreakdownProps) {
   const [data, setData] = useState<CategoryBreakdownItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
+    void refreshKey;
     async function loadBreakdown() {
       setIsLoading(true);
       try {
@@ -44,7 +47,7 @@ export default function ExpenseBreakdown({
       }
     }
     loadBreakdown();
-  }, [selectedMonth]);
+  }, [selectedMonth, refreshKey]);
 
   const totalExpense = data.reduce(
     (acc, curr) => acc + (Number.parseFloat(curr.total) || 0),
