@@ -1,6 +1,7 @@
 interface PathsConfig {
   auth: {
     login: string;
+    setup: string;
   };
   main: {
     dashboard: string;
@@ -16,6 +17,7 @@ interface PathsConfig {
 const pathsConfig: PathsConfig = {
   auth: {
     login: "/login",
+    setup: "/setup",
   },
   main: {
     dashboard: "/",

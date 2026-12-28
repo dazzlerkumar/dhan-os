@@ -1,8 +1,19 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import pathsConfig from "@/app/config/route-paths";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const navigationItems = [
   { label: "Dashboard", href: pathsConfig.main.dashboard },
@@ -13,8 +24,30 @@ const navigationItems = [
   { label: "Settings", href: pathsConfig.main.settings },
 ];
 
-export default function Header() {
+interface HeaderProps {
+  userEmail: string;
+}
+
+export default function Header({ userEmail }: HeaderProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const initial = userEmail.charAt(0).toUpperCase() || "D";
+
+  const handleSignOut = async () => {
+    if (isSigningOut) {
+      return;
+    }
+    setIsSigningOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      router.replace(pathsConfig.auth.login);
+      router.refresh();
+      setIsSigningOut(false);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-md max-w-screen-4xl">
@@ -62,7 +95,7 @@ export default function Header() {
           <button
             type="button"
             aria-label="Search"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/80 bg-secondary/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border/80 bg-secondary/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:h-9 sm:w-9"
           >
             <svg
               className="h-4 w-4"
@@ -82,7 +115,7 @@ export default function Header() {
           <Link
             href={pathsConfig.main.notifications}
             aria-label="Notifications"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/80 bg-secondary/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border/80 bg-secondary/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:h-9 sm:w-9"
           >
             <svg
               className="h-4 w-4"
@@ -99,13 +132,36 @@ export default function Header() {
             </svg>
           </Link>
 
-          <div
-            role="img"
-            aria-label="User Avatar"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border/80 bg-gradient-to-br from-primary/30 to-secondary text-xs font-semibold text-foreground"
-          >
-            D
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="Account menu"
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border/80 bg-gradient-to-br from-primary/30 to-secondary text-xs font-semibold text-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:w-9"
+            >
+              {initial}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={8} className="w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="truncate font-normal">
+                  <span className="block text-xs text-muted-foreground">
+                    Signed in as
+                  </span>
+                  <span className="mt-0.5 block truncate text-sm font-medium text-foreground">
+                    {userEmail}
+                  </span>
+                </DropdownMenuLabel>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={isSigningOut}
+                onClick={handleSignOut}
+                className="min-h-10 cursor-pointer"
+              >
+                <LogOut aria-hidden="true" />
+                <span>{isSigningOut ? "Signing out..." : "Sign out"}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -121,7 +177,7 @@ export default function Header() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-all ${
+                className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   isActive
                     ? "bg-foreground text-background shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
