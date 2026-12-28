@@ -14,24 +14,18 @@ export default function TransactionMetrics({
 }: TransactionMetricsProps) {
   if (isLoading || !summary) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <section
+        aria-label="Monthly summary"
+        className="grid grid-cols-1 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card md:grid-cols-3 md:divide-x md:divide-y-0"
+      >
         {[1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="animate-pulse rounded-2xl border border-border/70 bg-card p-5 shadow-xs"
-          >
-            <div className="flex items-center justify-between">
-              <div className="h-4 w-28 rounded-md bg-muted" />
-              <div className="h-6 w-6 rounded-full bg-muted" />
-            </div>
-            <div className="mt-4 h-8 w-36 rounded-md bg-muted" />
-            <div className="mt-3 flex items-center gap-2">
-              <div className="h-4 w-16 rounded-full bg-muted" />
-              <div className="h-3 w-24 rounded-md bg-muted" />
-            </div>
+          <div key={i} className="animate-pulse p-5">
+            <div className="h-3.5 w-24 rounded bg-muted" />
+            <div className="mt-3 h-8 w-40 rounded bg-muted" />
+            <div className="mt-3 h-3 w-32 rounded bg-muted" />
           </div>
         ))}
-      </div>
+      </section>
     );
   }
 
@@ -41,214 +35,113 @@ export default function TransactionMetrics({
   const totalExpenses = fixedExpenses + variableExpenses;
   const savings = Number.parseFloat(summary.savings) || 0;
   const cashbacks = Number.parseFloat(summary.cashbacks) || 0;
-  const savingsRate = income > 0 ? Math.round((savings / income) * 100) : 0;
   const creditSpend = Number.parseFloat(summary.creditSpend) || 0;
   const debitSpend = Number.parseFloat(summary.debitSpend) || 0;
+  const savingsRate = income > 0 ? Math.round((savings / income) * 100) : 0;
+  const fixedShare =
+    totalExpenses > 0 ? Math.round((fixedExpenses / totalExpenses) * 100) : 0;
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      {/* Total / Net Savings Card */}
-      <div className="group relative rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-all hover:border-border hover:shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-              </svg>
-            </span>
-            <span>Net Savings</span>
-          </div>
-          <button
-            type="button"
-            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
-            aria-label="Options"
-          >
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="5" r="1.5" />
-              <circle cx="12" cy="12" r="1.5" />
-              <circle cx="12" cy="19" r="1.5" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="mt-3.5 flex items-baseline gap-2">
-          <span
-            className={`text-2xl font-bold tracking-tight tabular-nums sm:text-3xl ${
-              savings >= 0
-                ? "text-foreground"
-                : "text-rose-600 dark:text-rose-400"
-            }`}
-          >
-            {formatCurrency(savings)}
+    <section
+      aria-label="Monthly summary"
+      className="grid grid-cols-1 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card md:grid-cols-3 md:divide-x md:divide-y-0"
+    >
+      <div className="flex flex-col justify-between p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            Net savings
           </span>
           {income > 0 && (
             <span
-              className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
                 savings >= 0
-                  ? "border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border border-rose-500/20 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                  ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                  : "bg-rose-500/12 text-rose-600 dark:text-rose-400"
               }`}
             >
-              <svg
-                className={`h-3 w-3 ${savings < 0 ? "rotate-180" : ""}`}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m18 15-6-6-6 6" />
-              </svg>
-              <span>{savingsRate}%</span>
+              {savingsRate}% saved
             </span>
           )}
         </div>
 
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p
+          className={`mt-2.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-[28px] ${
+            savings >= 0
+              ? "text-foreground"
+              : "text-rose-600 dark:text-rose-400"
+          }`}
+        >
+          {formatCurrency(savings)}
+        </p>
+
+        <p className="mt-2 text-xs text-muted-foreground tabular-nums">
           {cashbacks > 0
-            ? `+${formatCurrency(cashbacks)} cashback rewards included`
-            : "Surplus after fixed and variable spends"}
+            ? `Includes ${formatCurrency(cashbacks, { showDecimals: false })} cashback`
+            : "Income minus total expenses"}
         </p>
       </div>
 
-      {/* Incomes Card */}
-      <div className="group relative rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-all hover:border-border hover:shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                <rect x="3" y="11" width="18" height="11" rx="2" />
-                <path d="M12 15v3" />
-              </svg>
-            </span>
-            <span>Total Inflow</span>
-          </div>
-          <button
-            type="button"
-            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
-            aria-label="Options"
-          >
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="5" r="1.5" />
-              <circle cx="12" cy="12" r="1.5" />
-              <circle cx="12" cy="19" r="1.5" />
-            </svg>
-          </button>
-        </div>
+      <div className="flex flex-col justify-between p-5">
+        <span className="text-xs font-medium text-muted-foreground">
+          Income
+        </span>
 
-        <div className="mt-3.5 flex items-baseline gap-2">
-          <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
-            {formatCurrency(income)}
-          </span>
-          <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-            <svg
-              className="h-3 w-3"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m18 15-6-6-6 6" />
-            </svg>
-            <span>Inflow</span>
-          </span>
-        </div>
-
-        <p className="mt-2 text-xs text-muted-foreground">
-          Salary, dividends and incoming ledger credits
+        <p className="mt-2.5 text-2xl font-semibold tracking-tight text-emerald-600 tabular-nums sm:text-[28px] dark:text-emerald-400">
+          {formatCurrency(income)}
         </p>
+
+        <div className="mt-2 flex items-center gap-4 text-xs text-muted-foreground tabular-nums">
+          <span>
+            Cashback {formatCurrency(cashbacks, { showDecimals: false })}
+          </span>
+        </div>
       </div>
 
-      {/* Expenses Card */}
-      <div className="group relative rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-all hover:border-border hover:shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400">
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="8" cy="21" r="1" />
-                <circle cx="19" cy="21" r="1" />
-                <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
-              </svg>
+      <div className="flex flex-col justify-between p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            Expenses
+          </span>
+          {totalExpenses > 0 && (
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+              {fixedShare}% fixed
             </span>
-            <span>Total Outflow</span>
-          </div>
-          <button
-            type="button"
-            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
-            aria-label="Options"
-          >
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="5" r="1.5" />
-              <circle cx="12" cy="12" r="1.5" />
-              <circle cx="12" cy="19" r="1.5" />
-            </svg>
-          </button>
+          )}
         </div>
 
-        <div className="mt-3.5 flex items-baseline gap-2">
-          <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
-            {formatCurrency(totalExpenses)}
-          </span>
-          <span className="inline-flex items-center gap-0.5 rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        <p className="mt-2.5 text-2xl font-semibold tracking-tight text-foreground tabular-nums sm:text-[28px]">
+          {formatCurrency(totalExpenses)}
+        </p>
+
+        <div className="mt-2.5 space-y-2">
+          {totalExpenses > 0 && (
+            <div
+              className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
+              aria-hidden="true"
+            >
+              <div
+                className="h-full bg-primary transition-all duration-300 motion-reduce:transition-none"
+                style={{ width: `${fixedShare}%` }}
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
             <span>
               Fixed {formatCurrency(fixedExpenses, { showDecimals: false })}
             </span>
-          </span>
+            <span>
+              Variable{" "}
+              {formatCurrency(variableExpenses, { showDecimals: false })}
+            </span>
+            <span>
+              Card {formatCurrency(creditSpend, { showDecimals: false })}
+            </span>
+            <span>
+              Bank {formatCurrency(debitSpend, { showDecimals: false })}
+            </span>
+          </div>
         </div>
-
-        <p className="mt-2 text-xs text-muted-foreground truncate">
-          CC: {formatCurrency(creditSpend, { showDecimals: false })} •
-          Debit/UPI: {formatCurrency(debitSpend, { showDecimals: false })}
-        </p>
       </div>
-    </div>
+    </section>
   );
 }

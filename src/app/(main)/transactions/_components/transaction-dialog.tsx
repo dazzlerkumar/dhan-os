@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -8,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { getTodayIST } from "@/lib/dates";
 import type { TransactionItem } from "@/types/transactions";
 
 interface CategoryMeta {
@@ -32,6 +34,15 @@ interface TransactionDialogProps {
   onSuccess: () => void;
 }
 
+const FLOW_OPTIONS: Array<{
+  value: "expense" | "income" | "invest";
+  label: string;
+}> = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+  { value: "invest", label: "Invest" },
+];
+
 export default function TransactionDialog({
   isOpen,
   onClose,
@@ -41,9 +52,8 @@ export default function TransactionDialog({
   onSuccess,
 }: TransactionDialogProps) {
   const isEdit = Boolean(transaction);
-  const todayStr = new Date().toISOString().split("T")[0];
 
-  const [date, setDate] = useState(todayStr);
+  const [date, setDate] = useState(() => getTodayIST());
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [flow, setFlow] = useState<"income" | "expense" | "invest">("expense");
@@ -56,6 +66,7 @@ export default function TransactionDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (transaction) {
       setDate(transaction.date);
       setDescription(transaction.description);
@@ -66,7 +77,7 @@ export default function TransactionDialog({
       setPaymentMethodId(transaction.paymentMethodId);
       setNote(transaction.note || "");
     } else {
-      setDate(todayStr);
+      setDate(getTodayIST());
       setDescription("");
       setAmount("");
       setFlow("expense");
@@ -76,13 +87,13 @@ export default function TransactionDialog({
       setNote("");
     }
     setErrorMessage(null);
-  }, [transaction, todayStr]);
+  }, [isOpen, transaction]);
 
   const handleCategoryChange = (newCatId: number | null) => {
     setCategoryId(newCatId);
-    if (!isEdit && newCatId) {
+    if (!isEdit && newCatId && flow === "expense") {
       const cat = categories.find((c) => c.id === newCatId);
-      if (cat && cat.defaultType) {
+      if (cat?.defaultType) {
         setIsFixed(cat.defaultType === "fixed");
       }
     }
@@ -94,12 +105,12 @@ export default function TransactionDialog({
 
     const numAmount = Number.parseFloat(amount);
     if (Number.isNaN(numAmount) || numAmount <= 0) {
-      setErrorMessage("amount must be greater than 0");
+      setErrorMessage("Enter an amount greater than 0.");
       return;
     }
 
     if (!description.trim()) {
-      setErrorMessage("Description is required");
+      setErrorMessage("Enter a description.");
       return;
     }
 
@@ -110,7 +121,7 @@ export default function TransactionDialog({
         description: description.trim(),
         amount: numAmount.toFixed(2),
         flow,
-        isFixed,
+        isFixed: flow === "expense" ? isFixed : false,
         categoryId: categoryId || null,
         paymentMethodId: paymentMethodId || null,
         note: note.trim() || null,
@@ -129,116 +140,128 @@ export default function TransactionDialog({
 
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        throw new Error(json?.error || "Failed to save transaction");
+        throw new Error(json?.error || "Could not save transaction.");
       }
 
       onSuccess();
       onClose();
     } catch (err: unknown) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Failed to save transaction",
+        err instanceof Error ? err.message : "Could not save transaction.",
       );
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const fieldClass =
+    "h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {isEdit ? "Edit Transaction" : "New Transaction"}
+            {isEdit ? "Edit transaction" : "New transaction"}
           </DialogTitle>
           <DialogDescription>
             {isEdit
-              ? "Update transaction details in the continuous ledger."
-              : "Record an income or expense entry to your ledger."}
+              ? "Update this entry in your ledger."
+              : "Add an expense, income, or investment entry."}
           </DialogDescription>
         </DialogHeader>
 
         {errorMessage && (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive">
-            {errorMessage}
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs font-medium text-destructive"
+          >
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{errorMessage}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Flow Selector */}
           <div>
-            <span className="block text-xs font-medium text-foreground mb-1.5">
-              Flow Direction
+            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+              Flow
             </span>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1">
-              {(["expense", "income", "invest"] as const).map((dir) => (
+            <fieldset
+              aria-label="Transaction flow"
+              className="m-0 grid grid-cols-3 gap-1 rounded-xl border-0 bg-muted p-1"
+            >
+              {FLOW_OPTIONS.map((option) => (
                 <button
-                  key={dir}
+                  key={option.value}
                   type="button"
-                  onClick={() => setFlow(dir)}
-                  className={`rounded-lg py-1.5 text-center text-xs font-semibold capitalize transition-all ${
-                    flow === dir
-                      ? dir === "income"
-                        ? "bg-emerald-600 text-white shadow-xs"
-                        : dir === "invest"
-                          ? "bg-primary text-primary-foreground shadow-xs"
-                          : "bg-foreground text-background shadow-xs"
+                  aria-pressed={flow === option.value}
+                  onClick={() => setFlow(option.value)}
+                  className={`cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
+                    flow === option.value
+                      ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {dir}
+                  {option.label}
                 </button>
               ))}
-            </div>
+            </fieldset>
           </div>
 
-          {/* Description & Amount */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="tx-description"
-                className="block text-xs font-medium text-foreground mb-1"
+                className="mb-1 block text-xs font-medium text-muted-foreground"
               >
-                Description <span className="text-destructive">*</span>
+                Description
               </label>
               <input
                 id="tx-description"
                 type="text"
                 required
-                placeholder="e.g. Swiggy, Salary, SIP..."
+                placeholder="Swiggy, salary, SIP"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className={fieldClass}
               />
             </div>
 
             <div>
               <label
                 htmlFor="tx-amount"
-                className="block text-xs font-medium text-foreground mb-1"
+                className="mb-1 block text-xs font-medium text-muted-foreground"
               >
-                Amount (₹) <span className="text-destructive">*</span>
+                Amount
               </label>
-              <input
-                id="tx-amount"
-                type="number"
-                step="0.01"
-                required
-                placeholder="0.00"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs font-semibold tabular-nums text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  ₹
+                </span>
+                <input
+                  id="tx-amount"
+                  type="number"
+                  step="0.01"
+                  required
+                  placeholder="0.00"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className={`${fieldClass} pl-7 font-medium tabular-nums`}
+                />
+              </div>
             </div>
           </div>
 
-          {/* Date & Type (Fixed / Variable) */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="tx-date"
-                className="block text-xs font-medium text-foreground mb-1"
+                className="mb-1 block text-xs font-medium text-muted-foreground"
               >
-                Date <span className="text-destructive">*</span>
+                Date
               </label>
               <input
                 id="tx-date"
@@ -246,47 +269,48 @@ export default function TransactionDialog({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className={`${fieldClass} tabular-nums`}
               />
             </div>
 
-            <div>
-              <span className="block text-xs font-medium text-foreground mb-1">
-                Expense Type
-              </span>
-              <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setIsFixed(false)}
-                  className={`rounded-lg py-1.5 text-center text-xs font-medium transition-all ${
-                    !isFixed
-                      ? "bg-card text-foreground shadow-2xs font-semibold"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Variable
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsFixed(true)}
-                  className={`rounded-lg py-1.5 text-center text-xs font-medium transition-all ${
-                    isFixed
-                      ? "bg-card text-foreground shadow-2xs font-semibold"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Fixed
-                </button>
+            {flow === "expense" && (
+              <div>
+                <span className="mb-1 block text-xs font-medium text-muted-foreground">
+                  Expense type
+                </span>
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsFixed(false)}
+                    className={`cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
+                      !isFixed
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Variable
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsFixed(true)}
+                    className={`cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
+                      isFixed
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Fixed
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Category & Payment Method */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="tx-category"
-                className="block text-xs font-medium text-foreground mb-1"
+                className="mb-1 block text-xs font-medium text-muted-foreground"
               >
                 Category
               </label>
@@ -298,9 +322,9 @@ export default function TransactionDialog({
                     e.target.value ? Number.parseInt(e.target.value, 10) : null,
                   )
                 }
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className={fieldClass}
               >
-                <option value="">No Category</option>
+                <option value="">No category</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -312,9 +336,9 @@ export default function TransactionDialog({
             <div>
               <label
                 htmlFor="tx-method"
-                className="block text-xs font-medium text-foreground mb-1"
+                className="mb-1 block text-xs font-medium text-muted-foreground"
               >
-                Payment Method
+                Payment method
               </label>
               <select
                 id="tx-method"
@@ -324,9 +348,9 @@ export default function TransactionDialog({
                     e.target.value ? Number.parseInt(e.target.value, 10) : null,
                   )
                 }
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className={fieldClass}
               >
-                <option value="">No Instrument</option>
+                <option value="">No method</option>
                 {paymentMethods.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} ({m.kind.toUpperCase()})
@@ -336,43 +360,49 @@ export default function TransactionDialog({
             </div>
           </div>
 
-          {/* Note */}
           <div>
             <label
               htmlFor="tx-note"
-              className="block text-xs font-medium text-foreground mb-1"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
             >
               Note (optional)
             </label>
             <textarea
               id="tx-note"
               rows={2}
-              placeholder="Additional details, itemized tags..."
+              placeholder="Receipt details or split info"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-xl border border-border/80 bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-xl border border-input bg-background p-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             />
           </div>
 
-          {/* Actions */}
-          <div className="flex justify-end gap-2.5 pt-2">
+          <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-xl border border-border/80 bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted focus:outline-none"
+              className="h-9 cursor-pointer rounded-xl border border-border/80 bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting || !description.trim() || !amount}
-              className="inline-flex h-9 items-center justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-95 focus:outline-none disabled:opacity-50"
+              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
             >
-              {isSubmitting
-                ? "Saving..."
-                : isEdit
-                  ? "Update Transaction"
-                  : "Save Transaction"}
+              {isSubmitting && (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              )}
+              <span>
+                {isSubmitting
+                  ? "Saving"
+                  : isEdit
+                    ? "Save changes"
+                    : "Save transaction"}
+              </span>
             </button>
           </div>
         </form>

@@ -1,5 +1,6 @@
 "use client";
 
+import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 interface CategoryOption {
@@ -17,8 +18,6 @@ interface PaymentMethodOption {
 interface TransactionFiltersProps {
   categories: CategoryOption[];
   paymentMethods: PaymentMethodOption[];
-  selectedFlow: "all" | "income" | "expense";
-  onSelectFlow: (flow: "all" | "income" | "expense") => void;
   selectedCategory: number | null;
   onSelectCategory: (id: number | null) => void;
   selectedMethod: number | null;
@@ -26,14 +25,12 @@ interface TransactionFiltersProps {
   selectedType: "all" | "fixed" | "variable";
   onSelectType: (type: "all" | "fixed" | "variable") => void;
   onResetFilters: () => void;
-  activeFiltersCount: number;
+  activePopoverFiltersCount: number;
 }
 
 export default function TransactionFilters({
   categories,
   paymentMethods,
-  selectedFlow,
-  onSelectFlow,
   selectedCategory,
   onSelectCategory,
   selectedMethod,
@@ -41,12 +38,13 @@ export default function TransactionFilters({
   selectedType,
   onSelectType,
   onResetFilters,
-  activeFiltersCount,
+  activePopoverFiltersCount,
 }: TransactionFiltersProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!isOpen) return;
     function handleClickOutside(e: MouseEvent) {
       if (
         containerRef.current &&
@@ -55,97 +53,75 @@ export default function TransactionFilters({
         setIsOpen(false);
       }
     }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
 
   return (
     <div className="relative inline-block" ref={containerRef}>
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20 ${
-          activeFiltersCount > 0
-            ? "border-primary bg-primary/10 text-primary font-semibold"
-            : "border-border/80 bg-card text-foreground hover:bg-muted/60"
+        className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
+          activePopoverFiltersCount > 0
+            ? "border-primary/40 bg-primary/10 text-foreground"
+            : "border-border/80 bg-background text-foreground hover:bg-muted/60"
         }`}
         aria-expanded={isOpen}
+        aria-haspopup="true"
       >
-        <svg
-          className="h-3.5 w-3.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+        <SlidersHorizontal
+          className="h-3.5 w-3.5 text-muted-foreground"
           aria-hidden="true"
-        >
-          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-        </svg>
-        <span>Filter</span>
-        {activeFiltersCount > 0 && (
-          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground font-bold">
-            {activeFiltersCount}
+        />
+        <span>Filters</span>
+        {activePopoverFiltersCount > 0 && (
+          <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums">
+            {activePopoverFiltersCount}
           </span>
         )}
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-border/80 bg-popover p-4 text-popover-foreground shadow-xl backdrop-blur-md">
-          <div className="flex items-center justify-between border-b border-border/60 pb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Filter Transactions
+        <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-border/80 bg-popover p-4 text-popover-foreground shadow-xl">
+          <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
+            <span className="text-xs font-semibold text-foreground">
+              Filters
             </span>
-            {activeFiltersCount > 0 && (
+            {activePopoverFiltersCount > 0 && (
               <button
                 type="button"
                 onClick={onResetFilters}
-                className="text-xs font-medium text-primary hover:underline"
+                className="cursor-pointer text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                Reset all
+                Clear all
               </button>
             )}
           </div>
 
           <div className="mt-3.5 space-y-4">
-            {/* Flow Filter */}
             <div>
-              <span className="block text-xs font-medium text-foreground mb-1.5">
-                Flow
+              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Expense type
               </span>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1">
-                {(["all", "income", "expense"] as const).map((flow) => (
-                  <button
-                    key={flow}
-                    type="button"
-                    onClick={() => onSelectFlow(flow)}
-                    className={`rounded-lg py-1 text-center text-xs font-medium capitalize transition-all ${
-                      selectedFlow === flow
-                        ? "bg-card text-foreground shadow-2xs font-semibold"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {flow}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Fixed vs Variable Filter */}
-            <div>
-              <span className="block text-xs font-medium text-foreground mb-1.5">
-                Expense Type
-              </span>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
                 {(["all", "fixed", "variable"] as const).map((type) => (
                   <button
                     key={type}
                     type="button"
                     onClick={() => onSelectType(type)}
-                    className={`rounded-lg py-1 text-center text-xs font-medium capitalize transition-all ${
+                    className={`cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
                       selectedType === type
-                        ? "bg-card text-foreground shadow-2xs font-semibold"
+                        ? "bg-card text-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -155,11 +131,10 @@ export default function TransactionFilters({
               </div>
             </div>
 
-            {/* Category Filter */}
             <div>
               <label
                 htmlFor="filter-category-select"
-                className="block text-xs font-medium text-foreground mb-1.5"
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
               >
                 Category
               </label>
@@ -171,9 +146,9 @@ export default function TransactionFilters({
                     e.target.value ? Number.parseInt(e.target.value, 10) : null,
                   )
                 }
-                className="w-full rounded-xl border border-border/80 bg-background px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
-                <option value="">All Categories</option>
+                <option value="">All categories</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -182,13 +157,12 @@ export default function TransactionFilters({
               </select>
             </div>
 
-            {/* Payment Method Filter */}
             <div>
               <label
                 htmlFor="filter-payment-method-select"
-                className="block text-xs font-medium text-foreground mb-1.5"
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
               >
-                Payment Method
+                Payment method
               </label>
               <select
                 id="filter-payment-method-select"
@@ -198,9 +172,9 @@ export default function TransactionFilters({
                     e.target.value ? Number.parseInt(e.target.value, 10) : null,
                   )
                 }
-                className="w-full rounded-xl border border-border/80 bg-background px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               >
-                <option value="">All Payment Methods</option>
+                <option value="">All payment methods</option>
                 {paymentMethods.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} ({m.kind.toUpperCase()})

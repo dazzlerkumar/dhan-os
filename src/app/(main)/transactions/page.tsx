@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import {
   Suspense,
   useCallback,
@@ -9,7 +10,15 @@ import {
   useState,
 } from "react";
 import PageWrapper from "@/components/layout/page-wrapper";
-import { getCurrentMonth } from "@/lib/formatters";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { formatCurrency, getCurrentMonth } from "@/lib/formatters";
 import type {
   PaginationMeta,
   TransactionItem,
@@ -20,7 +29,11 @@ import QuickEntryBar from "./_components/quick-entry-bar";
 import RecurringSpendsCard from "./_components/recurring-spends-card";
 import TransactionDialog from "./_components/transaction-dialog";
 import TransactionMetrics from "./_components/transaction-metrics";
-import TransactionTable from "./_components/transaction-table";
+import TransactionTable, {
+  type FlowFilter,
+  type SortDirection,
+  type SortField,
+} from "./_components/transaction-table";
 import TransactionsHeader from "./_components/transactions-header";
 
 interface CategoryItem {
@@ -42,11 +55,9 @@ function TransactionsContent() {
   const [summary, setSummary] = useState<TransactionSummary | null>(null);
   const [isSummaryLoading, setIsSummaryLoading] = useState<boolean>(true);
 
-  // Reference data
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodItem[]>([]);
 
-  // Transactions list & pagination
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
@@ -56,24 +67,29 @@ function TransactionsContent() {
   });
   const [isTableLoading, setIsTableLoading] = useState<boolean>(true);
 
-  // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedFlow, setSelectedFlow] = useState<
-    "all" | "income" | "expense"
-  >("all");
+  const [selectedFlow, setSelectedFlow] = useState<FlowFilter>("all");
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [selectedMethod, setSelectedMethod] = useState<number | null>(null);
   const [selectedType, setSelectedType] = useState<
     "all" | "fixed" | "variable"
   >("all");
+  const [sortBy, setSortBy] = useState<SortField>("date");
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+
   const [isExporting, setIsExporting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] =
     useState<TransactionItem | null>(null);
+  const [deletingTransaction, setDeletingTransaction] =
+    useState<TransactionItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [breakdownRefreshKey, setBreakdownRefreshKey] = useState(0);
+
   const quickEntryRef = useRef<HTMLInputElement>(null);
 
   const activePaymentMethods = useMemo(
@@ -81,7 +97,6 @@ function TransactionsContent() {
     [paymentMethods],
   );
 
-  // Load categories and payment methods
   useEffect(() => {
     async function loadMeta() {
       try {
@@ -90,21 +105,16 @@ function TransactionsContent() {
           fetch("/api/payment-methods"),
         ]);
         if (catRes.ok) {
-          const catData = await catRes.json();
-          setCategories(catData);
+          setCategories(await catRes.json());
         }
         if (pmRes.ok) {
-          const pmData = await pmRes.json();
-          setPaymentMethods(pmData);
+          setPaymentMethods(await pmRes.json());
         }
-      } catch {
-        // Fallback gracefully
-      }
+      } catch {}
     }
     loadMeta();
   }, []);
 
-  // Debounce search input
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery.trim());
@@ -112,15 +122,6 @@ function TransactionsContent() {
     }, 300);
     return () => clearTimeout(timer);
   }, [searchQuery]);
-
-  const activeFiltersCount = useMemo(() => {
-    let count = 0;
-    if (selectedFlow !== "all") count++;
-    if (selectedCategory !== null) count++;
-    if (selectedMethod !== null) count++;
-    if (selectedType !== "all") count++;
-    return count;
-  }, [selectedFlow, selectedCategory, selectedMethod, selectedType]);
 
   const resetFilters = useCallback(() => {
     setSelectedFlow("all");
@@ -130,29 +131,27 @@ function TransactionsContent() {
     setPage(1);
   }, []);
 
-  // Fetch summary
   const fetchSummary = useCallback(async (month: string) => {
     setIsSummaryLoading(true);
     try {
       const res = await fetch(`/api/transactions/summary?month=${month}`);
       if (res.ok) {
-        const data = await res.json();
-        setSummary(data);
+        setSummary(await res.json());
       }
     } catch {
-      // Retain previous state
     } finally {
       setIsSummaryLoading(false);
     }
   }, []);
 
-  // Fetch transactions table
   const fetchTransactions = useCallback(async () => {
     setIsTableLoading(true);
     const params = new URLSearchParams({
       month: selectedMonth,
       page: String(page),
       limit: String(limit),
+      sortBy,
+      sortDir,
     });
 
     if (debouncedSearch) params.set("search", debouncedSearch);
@@ -174,7 +173,6 @@ function TransactionsContent() {
         }
       }
     } catch {
-      // Retain existing list on network issue
     } finally {
       setIsTableLoading(false);
     }
@@ -182,6 +180,8 @@ function TransactionsContent() {
     selectedMonth,
     page,
     limit,
+    sortBy,
+    sortDir,
     debouncedSearch,
     selectedFlow,
     selectedCategory,
@@ -189,7 +189,6 @@ function TransactionsContent() {
     selectedType,
   ]);
 
-  // Sync on month or filter changes
   useEffect(() => {
     fetchSummary(selectedMonth);
   }, [selectedMonth, fetchSummary]);
@@ -203,20 +202,39 @@ function TransactionsContent() {
     setPage(1);
   };
 
-  const handleDeleteTransaction = async (id: number) => {
-    if (!window.confirm("Are you sure you want to delete this transaction?")) {
-      return;
+  const handleSortChange = (field: SortField) => {
+    if (sortBy === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortDir(field === "description" ? "asc" : "desc");
     }
+    setPage(1);
+  };
 
+  const handleConfirmDelete = async () => {
+    if (!deletingTransaction || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
     try {
-      const res = await fetch(`/api/transactions/${id}`, { method: "DELETE" });
-      if (res.ok) {
-        fetchTransactions();
-        fetchSummary(selectedMonth);
-        setBreakdownRefreshKey((prev) => prev + 1);
+      const res = await fetch(`/api/transactions/${deletingTransaction.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setDeleteError(data?.error || "Could not delete transaction.");
+        return;
       }
+      setDeletingTransaction(null);
+      fetchTransactions();
+      fetchSummary(selectedMonth);
+      setBreakdownRefreshKey((prev) => prev + 1);
     } catch {
-      // Handled silently
+      setDeleteError("Network error. Try again.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -228,14 +246,6 @@ function TransactionsContent() {
   const handleOpenAddModal = () => {
     setEditingTransaction(null);
     setIsDialogOpen(true);
-  };
-
-  const handleFocusQuickEntry = () => {
-    quickEntryRef.current?.focus();
-    quickEntryRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-    });
   };
 
   const handleTransactionMutated = () => {
@@ -294,21 +304,22 @@ function TransactionsContent() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch {
-      // Export failure
     } finally {
       setIsExporting(false);
     }
   };
 
   return (
-    <PageWrapper className="space-y-6">
+    <PageWrapper className="space-y-5">
       <TransactionsHeader
         selectedMonth={selectedMonth}
         onSelectMonth={handleMonthChange}
-        onOpenAddModal={handleFocusQuickEntry}
+        onOpenAddModal={handleOpenAddModal}
         onExport={handleExport}
         isExporting={isExporting}
       />
+
+      <TransactionMetrics summary={summary} isLoading={isSummaryLoading} />
 
       <QuickEntryBar
         selectedMonth={selectedMonth}
@@ -324,11 +335,8 @@ function TransactionsContent() {
         onOpenFullModal={handleOpenAddModal}
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Main Column */}
-        <div className="space-y-6 lg:col-span-8">
-          <TransactionMetrics summary={summary} isLoading={isSummaryLoading} />
-
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">
           <TransactionTable
             transactions={transactions}
             pagination={pagination}
@@ -358,7 +366,9 @@ function TransactionsContent() {
               setPage(1);
             }}
             onResetFilters={resetFilters}
-            activeFiltersCount={activeFiltersCount}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onSortChange={handleSortChange}
             page={page}
             onPageChange={setPage}
             limit={limit}
@@ -367,22 +377,29 @@ function TransactionsContent() {
               setPage(1);
             }}
             onEditTransaction={handleEditTransaction}
-            onDeleteTransaction={handleDeleteTransaction}
+            onDeleteTransaction={(tx) => {
+              setDeleteError(null);
+              setDeletingTransaction(tx);
+            }}
           />
         </div>
 
-        {/* Side Rail */}
-        <div className="space-y-6 lg:col-span-4">
+        <aside className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:flex xl:flex-col">
           <ExpenseBreakdown
             selectedMonth={selectedMonth}
             refreshKey={breakdownRefreshKey}
+            selectedCategoryId={selectedCategory}
+            onSelectCategory={(catId) => {
+              setSelectedCategory(catId);
+              setPage(1);
+            }}
           />
           <RecurringSpendsCard
             categories={categories}
             paymentMethods={activePaymentMethods}
             onTransactionLogged={handleTransactionMutated}
           />
-        </div>
+        </aside>
       </div>
 
       <TransactionDialog
@@ -398,6 +415,64 @@ function TransactionsContent() {
         }
         onSuccess={handleTransactionMutated}
       />
+
+      <Dialog
+        open={deletingTransaction !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) {
+            setDeletingTransaction(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete transaction</DialogTitle>
+            <DialogDescription>
+              {deletingTransaction
+                ? `Remove "${deletingTransaction.description}" (${formatCurrency(deletingTransaction.amount)}) from your ledger? This cannot be undone.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          {deleteError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              {deleteError}
+            </p>
+          )}
+
+          <DialogFooter>
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={() => {
+                setDeletingTransaction(null);
+                setDeleteError(null);
+              }}
+              className="h-9 cursor-pointer rounded-xl border border-border/80 bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={handleConfirmDelete}
+              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-destructive px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {isDeleting && (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              )}
+              <span>{isDeleting ? "Deleting" : "Delete"}</span>
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageWrapper>
   );
 }
@@ -406,17 +481,13 @@ export default function TransactionsPage() {
   return (
     <Suspense
       fallback={
-        <PageWrapper className="space-y-6">
+        <PageWrapper className="space-y-5">
           <div className="h-10 w-48 animate-pulse rounded-lg bg-muted" />
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="space-y-6 lg:col-span-8">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="h-32 animate-pulse rounded-2xl bg-muted" />
-                <div className="h-32 animate-pulse rounded-2xl bg-muted" />
-                <div className="h-32 animate-pulse rounded-2xl bg-muted" />
-              </div>
-              <div className="h-96 animate-pulse rounded-2xl bg-muted" />
-            </div>
+          <div className="h-28 animate-pulse rounded-2xl bg-muted" />
+          <div className="h-24 animate-pulse rounded-2xl bg-muted" />
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="h-96 animate-pulse rounded-2xl bg-muted" />
+            <div className="h-96 animate-pulse rounded-2xl bg-muted" />
           </div>
         </PageWrapper>
       }

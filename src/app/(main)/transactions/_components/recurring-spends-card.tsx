@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Check, Loader2, Plus, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/formatters";
 
 interface RecurringTemplateItem {
@@ -31,6 +32,8 @@ export default function RecurringSpendsCard({
   const [templates, setTemplates] = useState<RecurringTemplateItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loggingId, setLoggingId] = useState<number | null>(null);
+  const [loggedId, setLoggedId] = useState<number | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [newDescription, setNewDescription] = useState("");
   const [newAmount, setNewAmount] = useState("");
@@ -41,6 +44,8 @@ export default function RecurringSpendsCard({
   const [newDay, setNewDay] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const loggedTimerRef = useRef<number | null>(null);
+
   const fetchTemplates = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -50,7 +55,6 @@ export default function RecurringSpendsCard({
         setTemplates(json || []);
       }
     } catch {
-      // Retain
     } finally {
       setIsLoading(false);
     }
@@ -58,10 +62,16 @@ export default function RecurringSpendsCard({
 
   useEffect(() => {
     fetchTemplates();
+    return () => {
+      if (loggedTimerRef.current !== null) {
+        window.clearTimeout(loggedTimerRef.current);
+      }
+    };
   }, [fetchTemplates]);
 
   const handleLog = async (template: RecurringTemplateItem) => {
     setLoggingId(template.id);
+    setErrorMessage(null);
     try {
       const res = await fetch(`/api/recurring-templates/${template.id}/log`, {
         method: "POST",
@@ -69,11 +79,24 @@ export default function RecurringSpendsCard({
         body: JSON.stringify({}),
       });
 
-      if (res.ok) {
-        onTransactionLogged();
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setErrorMessage(
+          data?.error || `Could not log ${template.description}.`,
+        );
+        return;
       }
+
+      setLoggedId(template.id);
+      if (loggedTimerRef.current !== null) {
+        window.clearTimeout(loggedTimerRef.current);
+      }
+      loggedTimerRef.current = window.setTimeout(() => setLoggedId(null), 2500);
+      onTransactionLogged();
     } catch {
-      // Fail silently
+      setErrorMessage(`Network error logging ${template.description}.`);
     } finally {
       setLoggingId(null);
     }
@@ -84,6 +107,7 @@ export default function RecurringSpendsCard({
     if (!newDescription.trim()) return;
 
     setIsSubmitting(true);
+    setErrorMessage(null);
     try {
       const res = await fetch("/api/recurring-templates", {
         method: "POST",
@@ -98,85 +122,96 @@ export default function RecurringSpendsCard({
         }),
       });
 
-      if (res.ok) {
-        setNewDescription("");
-        setNewAmount("");
-        setNewCategoryId(null);
-        setNewPaymentMethodId(null);
-        setNewDay(null);
-        setIsAdding(false);
-        fetchTemplates();
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setErrorMessage(data?.error || "Could not save template.");
+        return;
       }
+
+      setNewDescription("");
+      setNewAmount("");
+      setNewCategoryId(null);
+      setNewPaymentMethodId(null);
+      setNewDay(null);
+      setIsAdding(false);
+      fetchTemplates();
     } catch {
-      // Failed
+      setErrorMessage("Network error saving template.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const inputClass =
+    "mt-1 h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
+
   return (
-    <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
-      {/* Header */}
+    <section
+      aria-label="Recurring bills"
+      className="rounded-2xl border border-border/70 bg-card p-5"
+    >
       <div className="flex items-center justify-between border-b border-border/60 pb-3">
-        <div>
-          <h3 className="text-base font-semibold tracking-tight text-foreground">
-            Subscriptions & Recurring
-          </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Pre-configured templates for quick monthly logging
-          </p>
-        </div>
+        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
+          Recurring bills
+        </h2>
 
         <button
           type="button"
-          onClick={() => setIsAdding((prev) => !prev)}
-          className="inline-flex h-7 items-center gap-1 rounded-lg bg-primary/10 px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+          onClick={() => {
+            setIsAdding((prev) => !prev);
+            setErrorMessage(null);
+          }}
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-border/80 bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
         >
-          <svg
-            className="h-3 w-3"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span>{isAdding ? "Cancel" : "Add"}</span>
+          {isAdding ? (
+            <>
+              <X className="h-3 w-3" aria-hidden="true" />
+              <span>Close</span>
+            </>
+          ) : (
+            <>
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              <span>Add</span>
+            </>
+          )}
         </button>
       </div>
 
-      {/* Add New Template Form */}
+      {errorMessage && (
+        <p
+          role="alert"
+          className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs text-destructive"
+        >
+          {errorMessage}
+        </p>
+      )}
+
       {isAdding && (
         <form
           onSubmit={handleCreateTemplate}
-          className="mt-3.5 space-y-3 rounded-xl border border-border/80 bg-muted/30 p-3.5"
+          className="mt-3 space-y-2.5 rounded-xl border border-border/70 bg-muted/30 p-3"
         >
-          <p className="text-xs font-semibold text-foreground">
-            New Recurring Spend
-          </p>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="template-description"
-                className="block text-[11px] font-medium text-muted-foreground"
-              >
-                Description
-              </label>
-              <input
-                id="template-description"
-                type="text"
-                placeholder="Spotify, Wifi, SIP..."
-                value={newDescription}
-                onChange={(e) => setNewDescription(e.target.value)}
-                required
-                className="mt-1 h-8 w-full rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
+          <div>
+            <label
+              htmlFor="template-description"
+              className="block text-[11px] font-medium text-muted-foreground"
+            >
+              Name
+            </label>
+            <input
+              id="template-description"
+              type="text"
+              placeholder="Internet, rent, SIP"
+              value={newDescription}
+              onChange={(e) => setNewDescription(e.target.value)}
+              required
+              className={inputClass}
+            />
+          </div>
 
+          <div className="grid grid-cols-2 gap-2">
             <div>
               <label
                 htmlFor="template-amount"
@@ -188,15 +223,38 @@ export default function RecurringSpendsCard({
                 id="template-amount"
                 type="number"
                 step="0.01"
-                placeholder="e.g. 500"
+                placeholder="999"
                 value={newAmount}
                 onChange={(e) => setNewAmount(e.target.value)}
-                className="mt-1 h-8 w-full rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="template-day"
+                className="block text-[11px] font-medium text-muted-foreground"
+              >
+                Due day
+              </label>
+              <input
+                id="template-day"
+                type="number"
+                min="1"
+                max="31"
+                placeholder="5"
+                value={newDay ?? ""}
+                onChange={(e) =>
+                  setNewDay(
+                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
+                  )
+                }
+                className={`${inputClass} tabular-nums`}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2">
             <div>
               <label
                 htmlFor="template-category"
@@ -212,7 +270,7 @@ export default function RecurringSpendsCard({
                     e.target.value ? Number.parseInt(e.target.value, 10) : null,
                   )
                 }
-                className="mt-1 h-8 w-full rounded-lg border border-border/80 bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className={inputClass}
               >
                 <option value="">None</option>
                 {categories.map((c) => (
@@ -228,7 +286,7 @@ export default function RecurringSpendsCard({
                 htmlFor="template-method"
                 className="block text-[11px] font-medium text-muted-foreground"
               >
-                Payment Method
+                Method
               </label>
               <select
                 id="template-method"
@@ -238,7 +296,7 @@ export default function RecurringSpendsCard({
                     e.target.value ? Number.parseInt(e.target.value, 10) : null,
                   )
                 }
-                className="mt-1 h-8 w-full rounded-lg border border-border/80 bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className={inputClass}
               >
                 <option value="">None</option>
                 {paymentMethods.map((m) => (
@@ -248,139 +306,103 @@ export default function RecurringSpendsCard({
                 ))}
               </select>
             </div>
-
-            <div>
-              <label
-                htmlFor="template-day"
-                className="block text-[11px] font-medium text-muted-foreground"
-              >
-                Day of Month
-              </label>
-              <input
-                id="template-day"
-                type="number"
-                min="1"
-                max="31"
-                placeholder="e.g. 5"
-                value={newDay ?? ""}
-                onChange={(e) =>
-                  setNewDay(
-                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
-                  )
-                }
-                className="mt-1 h-8 w-full rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
           </div>
 
           <div className="flex justify-end pt-1">
             <button
               type="submit"
               disabled={isSubmitting || !newDescription.trim()}
-              className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-xs hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSubmitting ? "Saving..." : "Save Template"}
+              {isSubmitting && (
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              )}
+              <span>{isSubmitting ? "Saving" : "Save bill"}</span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Templates List */}
-      <div className="mt-3.5 space-y-2.5">
+      <div className="mt-3 divide-y divide-border/50">
         {isLoading ? (
-          ["tpl-skel-1", "tpl-skel-2", "tpl-skel-3"].map((skelKey) => (
-            <div
-              key={skelKey}
-              className="flex items-center justify-between py-2"
-            >
-              <div className="flex items-center gap-3">
-                <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
-                <div className="space-y-1">
-                  <div className="h-3 w-24 animate-pulse rounded bg-muted" />
-                  <div className="h-2.5 w-16 animate-pulse rounded bg-muted" />
-                </div>
+          ["tpl-1", "tpl-2", "tpl-3"].map((key) => (
+            <div key={key} className="flex items-center justify-between py-2.5">
+              <div className="space-y-1.5">
+                <div className="h-3.5 w-28 animate-pulse rounded bg-muted" />
+                <div className="h-3 w-16 animate-pulse rounded bg-muted" />
               </div>
-              <div className="h-6 w-14 animate-pulse rounded bg-muted" />
+              <div className="h-7 w-14 animate-pulse rounded-lg bg-muted" />
             </div>
           ))
         ) : templates.length === 0 ? (
-          <div className="py-6 text-center text-xs text-muted-foreground">
-            <p>No recurring templates configured.</p>
-            <p className="mt-1 text-[11px]">
-              Click &quot;Add&quot; above to create templates for quick 1-tap
-              logging.
+          <div className="py-6 text-center">
+            <p className="text-xs font-medium text-foreground">
+              No recurring bills saved
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Save monthly bills here for one-click logging.
             </p>
           </div>
         ) : (
           templates.map((tpl) => {
             const isLogging = loggingId === tpl.id;
+            const isLogged = loggedId === tpl.id;
             const amt = tpl.amount ? Number.parseFloat(tpl.amount) : null;
 
             return (
               <div
                 key={tpl.id}
-                className="group flex items-center justify-between rounded-xl border border-border/60 bg-muted/20 p-2.5 transition-colors hover:border-border hover:bg-muted/40"
+                className="flex items-center justify-between gap-2 py-2.5"
               >
-                <div className="flex items-center gap-2.5 truncate pr-2">
-                  <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                    style={{
-                      backgroundColor: tpl.categoryColor
-                        ? `${tpl.categoryColor}25`
-                        : "rgba(113, 60, 233, 0.15)",
-                      color: tpl.categoryColor || "#713CE9",
-                    }}
-                  >
-                    {tpl.description.charAt(0)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-foreground">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor:
+                          tpl.categoryColor || "var(--muted-foreground)",
+                      }}
+                      aria-hidden="true"
+                    />
+                    <p className="truncate text-[13px] font-medium text-foreground">
                       {tpl.description}
                     </p>
-                    <p className="text-[10px] text-muted-foreground truncate">
-                      {tpl.dayOfMonth ? `Due day ${tpl.dayOfMonth}` : "Fixed"}
-                      {tpl.categoryName && ` • ${tpl.categoryName}`}
-                    </p>
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2 pl-3 text-[11px] text-muted-foreground tabular-nums">
+                    <span>
+                      {amt !== null
+                        ? formatCurrency(amt, { showDecimals: false })
+                        : "Variable amount"}
+                    </span>
+                    {tpl.dayOfMonth && <span>Day {tpl.dayOfMonth}</span>}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-semibold text-foreground tabular-nums">
-                    {amt !== null ? formatCurrency(amt) : "Varies"}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={isLogging}
-                    onClick={() => handleLog(tpl)}
-                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2 text-[11px] font-semibold text-primary transition-all hover:bg-primary hover:text-primary-foreground focus:outline-none disabled:opacity-50"
-                    title="Log occurrence for this month"
-                  >
-                    {isLogging ? (
-                      <span className="inline-block animate-spin text-[10px]">
-                        ⏳
-                      </span>
-                    ) : (
-                      <svg
-                        className="h-3 w-3"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                    )}
-                    <span>Log</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={isLogging}
+                  onClick={() => handleLog(tpl)}
+                  className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none ${
+                    isLogged
+                      ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                      : "border-border/80 bg-background text-foreground hover:bg-muted/70"
+                  }`}
+                >
+                  {isLogging ? (
+                    <Loader2
+                      className="h-3 w-3 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : isLogged ? (
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                  ) : null}
+                  <span>{isLogged ? "Logged" : "Log"}</span>
+                </button>
               </div>
             );
           })
         )}
       </div>
-    </div>
+    </section>
   );
 }

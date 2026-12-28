@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, count, desc, eq, gte, ilike, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, lt } from "drizzle-orm";
 import { db } from "@/db";
 import {
   categories,
@@ -89,7 +89,7 @@ export async function GET(request: Request) {
   }
 
   const searchParam = searchParams.get("search");
-  if (searchParam && searchParam.trim()) {
+  if (searchParam?.trim()) {
     conditions.push(ilike(transactions.description, `%${searchParam.trim()}%`));
   }
 
@@ -102,11 +102,30 @@ export async function GET(request: Request) {
 
   const total = Number(totalCount);
 
+  const sortByParam = searchParams.get("sortBy");
+  const sortDirParam = searchParams.get("sortDir");
+  const dirFn = sortDirParam === "asc" ? asc : desc;
+
+  const orderByClauses =
+    sortByParam === "amount"
+      ? [
+          dirFn(transactions.amount),
+          desc(transactions.date),
+          desc(transactions.id),
+        ]
+      : sortByParam === "description"
+        ? [
+            dirFn(transactions.description),
+            desc(transactions.date),
+            desc(transactions.id),
+          ]
+        : [dirFn(transactions.date), dirFn(transactions.id)];
+
   const rows = await db
     .select()
     .from(transactions)
     .where(whereClause)
-    .orderBy(desc(transactions.date), desc(transactions.id))
+    .orderBy(...orderByClauses)
     .limit(limit)
     .offset(offset);
 
