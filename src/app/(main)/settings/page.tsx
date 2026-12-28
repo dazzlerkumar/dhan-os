@@ -1,51 +1,58 @@
 "use client";
 
 import { useState } from "react";
+import PageWrapper from "@/components/layout/page-wrapper";
+import ApiTokensManager from "./_components/api-tokens-manager";
 import CategoriesManager from "./_components/categories-manager";
 import PaymentMethodsManager from "./_components/payment-methods-manager";
-import PageWrapper from "@/components/layout/page-wrapper";
 
-type SettingsTab = "categories" | "payment-methods";
+type SettingsTab = "categories" | "payment-methods" | "api-tokens";
+
+const TABS: Array<{ id: SettingsTab; label: string }> = [
+  { id: "categories", label: "Categories" },
+  { id: "payment-methods", label: "Payment Methods" },
+  { id: "api-tokens", label: "API Tokens" },
+];
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("categories");
 
   return (
     <PageWrapper>
-      {/* Tabs Navigation */}
-      <div className="mb-6 flex items-center border-b border-border/80">
-        <div className="inline-flex gap-4">
-          <button
-            type="button"
-            onClick={() => setActiveTab("categories")}
-            className={`relative pb-3 text-sm font-semibold transition-colors ${
-              activeTab === "categories"
-                ? "text-foreground after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-full after:bg-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Categories
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("payment-methods")}
-            className={`relative flex items-center gap-1.5 pb-3 text-sm font-semibold transition-colors ${
-              activeTab === "payment-methods"
-                ? "text-foreground after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-full after:bg-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Payment Methods
-          </button>
+      <div className="mb-6 flex items-center overflow-x-auto border-b border-border/80">
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="inline-flex gap-4"
+        >
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative min-h-11 whitespace-nowrap pb-3 text-sm font-semibold transition-colors ${
+                  isActive
+                    ? "text-foreground after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-full after:bg-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Tab Content */}
       {activeTab === "categories" ? (
         <CategoriesManager />
-      ) : (
+      ) : activeTab === "payment-methods" ? (
         <PaymentMethodsManager />
+      ) : (
+        <ApiTokensManager />
       )}
     </PageWrapper>
   );
