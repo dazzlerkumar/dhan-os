@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, ChevronDown, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -314,23 +314,31 @@ export default function TransactionDialog({
               >
                 Category
               </label>
-              <select
-                id="tx-category"
-                value={categoryId ?? ""}
-                onChange={(e) =>
-                  handleCategoryChange(
-                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
-                  )
-                }
-                className={fieldClass}
-              >
-                <option value="">No category</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="tx-category"
+                  value={categoryId ?? ""}
+                  onChange={(e) =>
+                    handleCategoryChange(
+                      e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    )
+                  }
+                  className={`${fieldClass} cursor-pointer appearance-none pr-8`}
+                >
+                  <option value="">No category</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
 
             <div>
@@ -340,23 +348,31 @@ export default function TransactionDialog({
               >
                 Payment method
               </label>
-              <select
-                id="tx-method"
-                value={paymentMethodId ?? ""}
-                onChange={(e) =>
-                  setPaymentMethodId(
-                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
-                  )
-                }
-                className={fieldClass}
-              >
-                <option value="">No method</option>
-                {paymentMethods.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.kind.toUpperCase()})
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="tx-method"
+                  value={paymentMethodId ?? ""}
+                  onChange={(e) =>
+                    setPaymentMethodId(
+                      e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    )
+                  }
+                  className={`${fieldClass} cursor-pointer appearance-none pr-8`}
+                >
+                  <option value="">No method</option>
+                  {paymentMethods.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.kind.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           </div>
 

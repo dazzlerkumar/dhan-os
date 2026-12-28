@@ -1,6 +1,6 @@
 "use client";
 
-import { SlidersHorizontal } from "lucide-react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 interface CategoryOption {
@@ -138,23 +138,31 @@ export default function TransactionFilters({
               >
                 Category
               </label>
-              <select
-                id="filter-category-select"
-                value={selectedCategory ?? ""}
-                onChange={(e) =>
-                  onSelectCategory(
-                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
-                  )
-                }
-                className="h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-              >
-                <option value="">All categories</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="filter-category-select"
+                  value={selectedCategory ?? ""}
+                  onChange={(e) =>
+                    onSelectCategory(
+                      e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    )
+                  }
+                  className="h-9 w-full cursor-pointer appearance-none rounded-xl border border-input bg-background pl-3 pr-8 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  <option value="">All categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
 
             <div>
@@ -164,23 +172,31 @@ export default function TransactionFilters({
               >
                 Payment method
               </label>
-              <select
-                id="filter-payment-method-select"
-                value={selectedMethod ?? ""}
-                onChange={(e) =>
-                  onSelectMethod(
-                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
-                  )
-                }
-                className="h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-              >
-                <option value="">All payment methods</option>
-                {paymentMethods.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.kind.toUpperCase()})
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="filter-payment-method-select"
+                  value={selectedMethod ?? ""}
+                  onChange={(e) =>
+                    onSelectMethod(
+                      e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    )
+                  }
+                  className="h-9 w-full cursor-pointer appearance-none rounded-xl border border-input bg-background pl-3 pr-8 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  <option value="">All payment methods</option>
+                  {paymentMethods.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.kind.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           </div>
         </div>

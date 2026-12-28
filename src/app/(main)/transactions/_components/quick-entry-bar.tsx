@@ -1,6 +1,13 @@
 "use client";
 
-import { AlertCircle, Check, CornerDownLeft, Loader2, X } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  CornerDownLeft,
+  Loader2,
+  X,
+} from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { getTodayIST } from "@/lib/dates";
 import { formatCurrency, formatMonthDisplay } from "@/lib/formatters";
@@ -336,44 +343,58 @@ export default function QuickEntryBar({
               <label htmlFor="qe-category" className="sr-only">
                 Category
               </label>
-              <select
-                id="qe-category"
-                value={categoryId ?? ""}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                disabled={isSubmitting}
-                className={fieldClass}
-              >
-                <option value="">No category</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="qe-category"
+                  value={categoryId ?? ""}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
+                  disabled={isSubmitting}
+                  className={`${fieldClass} cursor-pointer appearance-none pr-8`}
+                >
+                  <option value="">No category</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
 
             <div className="col-span-1 lg:w-40">
               <label htmlFor="qe-method" className="sr-only">
                 Payment method
               </label>
-              <select
-                id="qe-method"
-                value={paymentMethodId ?? ""}
-                onChange={(e) =>
-                  setPaymentMethodId(
-                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
-                  )
-                }
-                disabled={isSubmitting}
-                className={fieldClass}
-              >
-                <option value="">No method</option>
-                {paymentMethods.map((method) => (
-                  <option key={method.id} value={method.id}>
-                    {method.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="qe-method"
+                  value={paymentMethodId ?? ""}
+                  onChange={(e) =>
+                    setPaymentMethodId(
+                      e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    )
+                  }
+                  disabled={isSubmitting}
+                  className={`${fieldClass} cursor-pointer appearance-none pr-8`}
+                >
+                  <option value="">No method</option>
+                  {paymentMethods.map((method) => (
+                    <option key={method.id} value={method.id}>
+                      {method.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
 
             <button

@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
@@ -599,20 +600,26 @@ export default function TransactionTable({
             >
               Rows
             </label>
-            <select
-              id="tx-page-size"
-              value={limit}
-              onChange={(e) =>
-                onLimitChange(Number.parseInt(e.target.value, 10))
-              }
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs text-foreground tabular-nums focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            >
-              {PAGE_SIZES.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                id="tx-page-size"
+                value={limit}
+                onChange={(e) =>
+                  onLimitChange(Number.parseInt(e.target.value, 10))
+                }
+                className="h-8 cursor-pointer appearance-none rounded-lg border border-input bg-background pl-2.5 pr-7 text-xs text-foreground tabular-nums focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
+                {PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">

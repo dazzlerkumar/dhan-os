@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Loader2, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/formatters";
 
@@ -262,23 +262,31 @@ export default function RecurringSpendsCard({
               >
                 Category
               </label>
-              <select
-                id="template-category"
-                value={newCategoryId ?? ""}
-                onChange={(e) =>
-                  setNewCategoryId(
-                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
-                  )
-                }
-                className={inputClass}
-              >
-                <option value="">None</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative mt-1">
+                <select
+                  id="template-category"
+                  value={newCategoryId ?? ""}
+                  onChange={(e) =>
+                    setNewCategoryId(
+                      e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    )
+                  }
+                  className="h-8 w-full cursor-pointer appearance-none rounded-lg border border-input bg-background pl-2.5 pr-7 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  <option value="">None</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
 
             <div>
@@ -288,23 +296,31 @@ export default function RecurringSpendsCard({
               >
                 Method
               </label>
-              <select
-                id="template-method"
-                value={newPaymentMethodId ?? ""}
-                onChange={(e) =>
-                  setNewPaymentMethodId(
-                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
-                  )
-                }
-                className={inputClass}
-              >
-                <option value="">None</option>
-                {paymentMethods.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative mt-1">
+                <select
+                  id="template-method"
+                  value={newPaymentMethodId ?? ""}
+                  onChange={(e) =>
+                    setNewPaymentMethodId(
+                      e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    )
+                  }
+                  className="h-8 w-full cursor-pointer appearance-none rounded-lg border border-input bg-background pl-2.5 pr-7 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  <option value="">None</option>
+                  {paymentMethods.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           </div>
 
