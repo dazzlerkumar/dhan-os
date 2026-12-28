@@ -1,0 +1,25 @@
+{
+  "approval-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/approval-gate.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "lint-on-stop": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/lint-on-stop.mjs",
+        "timeout": 15
+      }
+    ]
+  }
+}
