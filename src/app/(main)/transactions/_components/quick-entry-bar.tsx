@@ -4,11 +4,13 @@ import {
   AlertCircle,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CornerDownLeft,
   Loader2,
   X,
 } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { getTodayIST, isValidCalendarDate } from "@/lib/dates";
 import { formatCurrency, formatMonthDisplay } from "@/lib/formatters";
 import { createTransactionSchema } from "@/lib/validations/transaction";
@@ -31,7 +33,7 @@ interface QuickEntryBarProps {
   selectedMonth: string;
   categories: CategoryMeta[];
   paymentMethods: PaymentMethodMeta[];
-  descriptionInputRef: RefObject<HTMLInputElement | null>;
+  dateInputRef: RefObject<HTMLInputElement | null>;
   onSaved: (savedDate: string) => void;
   onJumpToMonth: (month: string) => void;
   onOpenFullModal: () => void;
@@ -72,11 +74,46 @@ function getDefaultDateForMonth(month: string): string {
   return `${month}-01`;
 }
 
+function formatDateISO(dt: Date): string {
+  const year = dt.getUTCFullYear();
+  const month = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(dt.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function shiftDateByDays(dateStr: string, delta: number): string {
+  if (!isValidCalendarDate(dateStr)) {
+    return getTodayIST();
+  }
+  const [year, month, day] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(year, month - 1, day + delta));
+  return formatDateISO(dt);
+}
+
+function getPreviousMonthEnd(monthStr: string): string {
+  const [year, month] = monthStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(year, month - 1, 0));
+  return formatDateISO(dt);
+}
+
+function formatShortDateLabel(dateStr: string): string {
+  if (!isValidCalendarDate(dateStr)) {
+    return dateStr;
+  }
+  const [year, month, day] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return dt.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 export default function QuickEntryBar({
   selectedMonth,
   categories,
   paymentMethods,
-  descriptionInputRef,
+  dateInputRef,
   onSaved,
   onJumpToMonth,
   onOpenFullModal,
@@ -99,8 +136,31 @@ export default function QuickEntryBar({
   );
   const [batchCount, setBatchCount] = useState(0);
 
+  const descriptionInputRef = useRef<HTMLInputElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+
+  const quickDates = useMemo(() => {
+    const today = getTodayIST();
+    const yesterday = shiftDateByDays(today, -1);
+    const prevMonthEnd = getPreviousMonthEnd(selectedMonth);
+    const presets: Array<{ label: string; value: string; title: string }> = [
+      { label: "Today", value: today, title: formatShortDateLabel(today) },
+      {
+        label: "Yesterday",
+        value: yesterday,
+        title: formatShortDateLabel(yesterday),
+      },
+    ];
+    if (prevMonthEnd !== today && prevMonthEnd !== yesterday) {
+      presets.push({
+        label: formatShortDateLabel(prevMonthEnd),
+        value: prevMonthEnd,
+        title: "Last day of previous month",
+      });
+    }
+    return presets;
+  }, [selectedMonth]);
 
   useEffect(() => {
     setDate((prev) =>
@@ -109,6 +169,13 @@ export default function QuickEntryBar({
         : getDefaultDateForMonth(selectedMonth),
     );
   }, [selectedMonth]);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      dateInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [dateInputRef]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
@@ -131,12 +198,12 @@ export default function QuickEntryBar({
         return;
       }
       event.preventDefault();
-      descriptionInputRef.current?.focus();
+      dateInputRef.current?.focus();
     };
 
     window.addEventListener("keydown", handleGlobalKeyDown);
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
-  }, [descriptionInputRef]);
+  }, [dateInputRef]);
 
   useEffect(() => {
     return () => {
@@ -145,6 +212,16 @@ export default function QuickEntryBar({
       }
     };
   }, []);
+
+  const handleQuickDatePick = (nextDate: string, focusDescription = false) => {
+    setDate(nextDate);
+    setErrorMessage(null);
+    if (focusDescription) {
+      requestAnimationFrame(() => {
+        descriptionInputRef.current?.focus();
+      });
+    }
+  };
 
   const handleCategoryChange = (value: string) => {
     const parsedId = value ? Number.parseInt(value, 10) : null;
@@ -161,7 +238,7 @@ export default function QuickEntryBar({
     setDescription("");
     setAmount("");
     setErrorMessage(null);
-    descriptionInputRef.current?.focus();
+    dateInputRef.current?.focus();
   };
 
   const submitEntry = async () => {
@@ -170,6 +247,12 @@ export default function QuickEntryBar({
     }
 
     setErrorMessage(null);
+
+    if (!isValidCalendarDate(date)) {
+      setErrorMessage("Enter a valid calendar date.");
+      dateInputRef.current?.focus();
+      return;
+    }
 
     if (!description.trim()) {
       setErrorMessage("Enter a description.");
@@ -196,12 +279,9 @@ export default function QuickEntryBar({
         amountInputRef.current?.focus();
       } else if (issue?.path[0] === "description") {
         descriptionInputRef.current?.focus();
+      } else if (issue?.path[0] === "date") {
+        dateInputRef.current?.focus();
       }
-      return;
-    }
-
-    if (!isValidCalendarDate(date)) {
-      setErrorMessage("Enter a valid calendar date.");
       return;
     }
 
@@ -238,7 +318,7 @@ export default function QuickEntryBar({
       );
 
       requestAnimationFrame(() => {
-        descriptionInputRef.current?.focus();
+        dateInputRef.current?.focus();
       });
       return;
     }
@@ -286,7 +366,7 @@ export default function QuickEntryBar({
 
       onSaved(savedDate);
       requestAnimationFrame(() => {
-        descriptionInputRef.current?.focus();
+        dateInputRef.current?.focus();
       });
     } catch {
       setErrorMessage("Network error. Your entry is still here — try again.");
@@ -316,7 +396,7 @@ export default function QuickEntryBar({
   };
 
   const fieldClass =
-    "h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50 sm:h-9 sm:text-xs motion-reduce:transition-none";
+    "h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50 sm:h-9 sm:text-xs motion-reduce:transition-none";
 
   return (
     <section
@@ -324,33 +404,23 @@ export default function QuickEntryBar({
       className="rounded-2xl border border-border/70 bg-card p-4"
     >
       <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} noValidate>
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-2">
-          <fieldset
-            aria-label="Transaction flow"
-            className="m-0 grid shrink-0 grid-cols-3 rounded-xl border-0 bg-muted p-1 lg:w-[210px]"
-          >
-            {FLOW_OPTIONS.map((option) => {
-              const isSelected = flow === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={isSelected}
-                  disabled={isSubmitting}
-                  onClick={() => setFlow(option.value)}
-                  className={`h-8 cursor-pointer rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-7 motion-reduce:transition-none ${
-                    isSelected
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </fieldset>
+        <div className="grid grid-cols-2 gap-2 lg:flex lg:items-center">
+          <div className="col-span-2 lg:w-[144px] lg:shrink-0">
+            <label htmlFor="qe-date" className="sr-only">
+              Date
+            </label>
+            <input
+              ref={dateInputRef}
+              id="qe-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              disabled={isSubmitting}
+              className={`${fieldClass} px-2.5 tabular-nums dark:[color-scheme:dark]`}
+            />
+          </div>
 
-          <div className="min-w-0 flex-1">
+          <div className="col-span-2 lg:min-w-0 lg:flex-1">
             <label htmlFor="qe-description" className="sr-only">
               Description
             </label>
@@ -367,128 +437,186 @@ export default function QuickEntryBar({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2 lg:flex lg:shrink-0 lg:items-center">
-            <div className="relative col-span-1 lg:w-32">
-              <label htmlFor="qe-amount" className="sr-only">
-                Amount in rupees
-              </label>
-              <span
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
-                aria-hidden="true"
-              >
-                ₹
-              </span>
-              <input
-                ref={amountInputRef}
-                id="qe-amount"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0.01"
-                placeholder="0.00"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+          <div className="relative col-span-1 lg:w-[120px] lg:shrink-0">
+            <label htmlFor="qe-amount" className="sr-only">
+              Amount in rupees
+            </label>
+            <span
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
+              aria-hidden="true"
+            >
+              ₹
+            </span>
+            <input
+              ref={amountInputRef}
+              id="qe-amount"
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0.01"
+              placeholder="0.00"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              disabled={isSubmitting}
+              className={`${fieldClass} pl-7 text-right font-medium tabular-nums`}
+            />
+          </div>
+
+          <div className="col-span-1 lg:w-[152px] lg:shrink-0">
+            <label htmlFor="qe-category" className="sr-only">
+              Category
+            </label>
+            <div className="relative">
+              <select
+                id="qe-category"
+                value={categoryId ?? ""}
+                onChange={(e) => handleCategoryChange(e.target.value)}
                 disabled={isSubmitting}
-                className={`${fieldClass} pl-7 text-right font-medium tabular-nums`}
+                className={`${fieldClass} cursor-pointer appearance-none pr-8`}
+              >
+                <option value="">No category</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
               />
             </div>
-
-            <div className="col-span-1 lg:w-40">
-              <label htmlFor="qe-category" className="sr-only">
-                Category
-              </label>
-              <div className="relative">
-                <select
-                  id="qe-category"
-                  value={categoryId ?? ""}
-                  onChange={(e) => handleCategoryChange(e.target.value)}
-                  disabled={isSubmitting}
-                  className={`${fieldClass} cursor-pointer appearance-none pr-8`}
-                >
-                  <option value="">No category</option>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
-
-            <div className="col-span-1 lg:w-40">
-              <label htmlFor="qe-method" className="sr-only">
-                Payment method
-              </label>
-              <div className="relative">
-                <select
-                  id="qe-method"
-                  value={paymentMethodId ?? ""}
-                  onChange={(e) =>
-                    setPaymentMethodId(
-                      e.target.value
-                        ? Number.parseInt(e.target.value, 10)
-                        : null,
-                    )
-                  }
-                  disabled={isSubmitting}
-                  className={`${fieldClass} cursor-pointer appearance-none pr-8`}
-                >
-                  <option value="">No method</option>
-                  {paymentMethods.map((method) => (
-                    <option key={method.id} value={method.id}>
-                      {method.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="col-span-1 inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-xs font-semibold text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 lg:w-auto motion-reduce:transition-none"
-            >
-              {isSubmitting ? (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <>
-                  <span>Add</span>
-                  <CornerDownLeft className="h-3 w-3" aria-hidden="true" />
-                </>
-              )}
-            </button>
           </div>
+
+          <div className="col-span-1 lg:w-[156px] lg:shrink-0">
+            <label htmlFor="qe-method" className="sr-only">
+              Payment method
+            </label>
+            <div className="relative">
+              <select
+                id="qe-method"
+                value={paymentMethodId ?? ""}
+                onChange={(e) =>
+                  setPaymentMethodId(
+                    e.target.value ? Number.parseInt(e.target.value, 10) : null,
+                  )
+                }
+                disabled={isSubmitting}
+                className={`${fieldClass} cursor-pointer appearance-none pr-8`}
+              >
+                <option value="">No method</option>
+                {paymentMethods.map((method) => (
+                  <option key={method.id} value={method.id}>
+                    {method.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="col-span-1 inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 text-xs font-semibold text-background transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 lg:shrink-0 motion-reduce:transition-none"
+          >
+            {isSubmitting ? (
+              <Loader2
+                className="h-3.5 w-3.5 animate-spin"
+                aria-hidden="true"
+              />
+            ) : (
+              <>
+                <span>Add</span>
+                <CornerDownLeft className="h-3 w-3" aria-hidden="true" />
+              </>
+            )}
+          </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="qe-date"
-                className="text-xs text-muted-foreground"
-              >
-                Date
-              </label>
-              <input
-                id="qe-date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-border/50 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-lg border border-border/70 bg-background p-0.5">
+              <button
+                type="button"
+                aria-label="Previous day"
+                title="Previous day"
                 disabled={isSubmitting}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground tabular-nums focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50"
-              />
+                onClick={() => handleQuickDatePick(shiftDateByDays(date, -1))}
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next day"
+                title="Next day"
+                disabled={isSubmitting}
+                onClick={() => handleQuickDatePick(shiftDateByDays(date, 1))}
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
+              >
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
+
+            <fieldset
+              aria-label="Quick date presets"
+              className="m-0 inline-flex flex-wrap items-center gap-1 border-0 p-0"
+            >
+              {quickDates.map((preset) => {
+                const isActive = date === preset.value;
+                return (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    title={preset.title}
+                    aria-pressed={isActive}
+                    disabled={isSubmitting}
+                    onClick={() => handleQuickDatePick(preset.value, true)}
+                    className={`h-8 cursor-pointer rounded-lg px-2.5 text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none ${
+                      isActive
+                        ? "bg-primary/15 text-foreground"
+                        : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </fieldset>
+
+            <span
+              className="hidden h-4 w-px bg-border/70 sm:inline-block"
+              aria-hidden="true"
+            />
+
+            <fieldset
+              aria-label="Transaction flow"
+              className="m-0 inline-flex rounded-lg border-0 bg-muted p-0.5"
+            >
+              {FLOW_OPTIONS.map((option) => {
+                const isSelected = flow === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={isSelected}
+                    disabled={isSubmitting}
+                    onClick={() => setFlow(option.value)}
+                    className={`h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none ${
+                      isSelected
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </fieldset>
 
             {flow === "expense" && (
               <fieldset
@@ -500,7 +628,7 @@ export default function QuickEntryBar({
                   aria-pressed={!isFixed}
                   disabled={isSubmitting}
                   onClick={() => setIsFixed(false)}
-                  className={`h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
+                  className={`h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
                     !isFixed
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -513,7 +641,7 @@ export default function QuickEntryBar({
                   aria-pressed={isFixed}
                   disabled={isSubmitting}
                   onClick={() => setIsFixed(true)}
-                  className={`h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
+                  className={`h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
                     isFixed
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -578,23 +706,18 @@ export default function QuickEntryBar({
                 </button>
               </output>
             ) : (
-              <span className="hidden text-muted-foreground sm:inline">
-                Press{" "}
+              <span className="hidden text-muted-foreground xl:inline">
                 <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">
                   N
                 </kbd>{" "}
-                to focus,{" "}
-                <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">
-                  Enter
-                </kbd>{" "}
-                to save and add another.
+                focuses date
               </span>
             )}
 
             <button
               type="button"
               onClick={onOpenFullModal}
-              className="cursor-pointer font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              className="cursor-pointer font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
             >
               Add note
             </button>

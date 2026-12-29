@@ -919,7 +919,7 @@ function TransactionsContent() {
         selectedMonth={selectedMonth}
         categories={categories}
         paymentMethods={activePaymentMethods}
-        descriptionInputRef={quickEntryRef}
+        dateInputRef={quickEntryRef}
         onSaved={(savedDate) => {
           if (savedDate.startsWith(selectedMonth)) {
             handleTransactionMutated();
