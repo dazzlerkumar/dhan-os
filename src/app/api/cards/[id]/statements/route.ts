@@ -7,7 +7,11 @@ import {
   transactions,
 } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { formatMonthNameYear, getCycleWindowForCycleMonth } from "@/lib/cards";
+import {
+  computeStatementLedgerMonth,
+  formatMonthNameYear,
+  getCycleWindowForCycleMonth,
+} from "@/lib/cards";
 import { createStatementSchema } from "@/lib/validations/card";
 
 interface RouteContext {
@@ -70,6 +74,7 @@ export async function GET(request: Request, context: RouteContext) {
     .select({
       id: creditCardStatements.id,
       cycleMonth: creditCardStatements.cycleMonth,
+      ledgerMonth: creditCardStatements.ledgerMonth,
       spend: creditCardStatements.spend,
       generatedAmount: creditCardStatements.generatedAmount,
       paidDate: creditCardStatements.paidDate,
@@ -211,6 +216,13 @@ export async function POST(request: Request, context: RouteContext) {
       .values({
         paymentMethodId: cardId,
         cycleMonth: data.cycleMonth,
+        ledgerMonth:
+          data.ledgerMonth ??
+          computeStatementLedgerMonth(
+            data.cycleMonth,
+            data.paidDate,
+            card.paymentMonthOffset,
+          ),
         spend: finalSpend,
         generatedAmount: data.generatedAmount,
         paidDate: data.paidDate ?? null,

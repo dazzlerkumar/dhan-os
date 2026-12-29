@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { getTodayIST, isValidCalendarDate } from "@/lib/dates";
-import { formatCurrency, formatMonthDisplay } from "@/lib/formatters";
+import { formatCurrency } from "@/lib/formatters";
 import { createTransactionSchema } from "@/lib/validations/transaction";
 
 interface CategoryMeta {
@@ -34,11 +34,11 @@ interface QuickEntryBarProps {
   categories: CategoryMeta[];
   paymentMethods: PaymentMethodMeta[];
   dateInputRef: RefObject<HTMLInputElement | null>;
-  onSaved: (savedDate: string) => void;
-  onJumpToMonth: (month: string) => void;
+  onSaved: () => void;
   onOpenFullModal: () => void;
   onAddDraft?: (input: {
     date: string;
+    ledgerMonth: string;
     description: string;
     amount: string;
     flow: "income" | "expense" | "invest";
@@ -46,15 +46,13 @@ interface QuickEntryBarProps {
     categoryId: number | null;
     paymentMethodId: number | null;
     note: string | null;
-  }) => { savedMonth: string };
+  }) => void;
 }
 
 interface SavedFeedback {
   description: string;
   amount: string;
   flow: "income" | "expense" | "invest";
-  month: string;
-  differentMonth: boolean;
 }
 
 const FLOW_OPTIONS: Array<{
@@ -115,7 +113,6 @@ export default function QuickEntryBar({
   paymentMethods,
   dateInputRef,
   onSaved,
-  onJumpToMonth,
   onOpenFullModal,
   onAddDraft,
 }: QuickEntryBarProps) {
@@ -262,6 +259,7 @@ export default function QuickEntryBar({
 
     const parsed = createTransactionSchema.safeParse({
       date,
+      ledgerMonth: selectedMonth,
       description,
       amount,
       flow,
@@ -286,8 +284,9 @@ export default function QuickEntryBar({
     }
 
     if (onAddDraft) {
-      const { savedMonth } = onAddDraft({
+      onAddDraft({
         date: parsed.data.date,
+        ledgerMonth: selectedMonth,
         description: parsed.data.description,
         amount: parsed.data.amount,
         flow: parsed.data.flow,
@@ -296,14 +295,11 @@ export default function QuickEntryBar({
         paymentMethodId: parsed.data.paymentMethodId ?? null,
         note: null,
       });
-      const differentMonth = savedMonth !== selectedMonth;
 
       setSavedFeedback({
         description: parsed.data.description,
         amount: parsed.data.amount,
         flow: parsed.data.flow,
-        month: savedMonth,
-        differentMonth,
       });
       setBatchCount((prev) => prev + 1);
       setDescription("");
@@ -314,7 +310,7 @@ export default function QuickEntryBar({
       }
       feedbackTimerRef.current = window.setTimeout(
         () => setSavedFeedback(null),
-        differentMonth ? 6000 : 2500,
+        2500,
       );
 
       requestAnimationFrame(() => {
@@ -333,7 +329,6 @@ export default function QuickEntryBar({
 
       const payload = (await res.json().catch(() => null)) as {
         error?: string;
-        date?: string;
       } | null;
 
       if (!res.ok) {
@@ -341,16 +336,10 @@ export default function QuickEntryBar({
         return;
       }
 
-      const savedDate = payload?.date || parsed.data.date;
-      const savedMonth = savedDate.slice(0, 7);
-      const differentMonth = savedMonth !== selectedMonth;
-
       setSavedFeedback({
         description: parsed.data.description,
         amount: parsed.data.amount,
         flow: parsed.data.flow,
-        month: savedMonth,
-        differentMonth,
       });
       setBatchCount((prev) => prev + 1);
       setDescription("");
@@ -361,10 +350,10 @@ export default function QuickEntryBar({
       }
       feedbackTimerRef.current = window.setTimeout(
         () => setSavedFeedback(null),
-        differentMonth ? 6000 : 3500,
+        3500,
       );
 
-      onSaved(savedDate);
+      onSaved();
       requestAnimationFrame(() => {
         dateInputRef.current?.focus();
       });
@@ -683,19 +672,7 @@ export default function QuickEntryBar({
                       ? "-"
                       : ""}
                   {formatCurrency(savedFeedback.amount)}
-                  {savedFeedback.differentMonth
-                    ? ` in ${formatMonthDisplay(savedFeedback.month)}`
-                    : ""}
                 </span>
-                {savedFeedback.differentMonth && (
-                  <button
-                    type="button"
-                    onClick={() => onJumpToMonth(savedFeedback.month)}
-                    className="cursor-pointer underline underline-offset-2 hover:opacity-80"
-                  >
-                    Open month
-                  </button>
-                )}
                 <button
                   type="button"
                   aria-label="Dismiss saved message"

@@ -23,7 +23,6 @@ import { formatCurrency, getCurrentMonth } from "@/lib/formatters";
 import {
   countAllDrafts,
   createDraftTransaction,
-  getDraftMonth,
   listMonthsWithDrafts,
   loadAutoSyncPreference,
   loadDraftsForMonth,
@@ -72,6 +71,7 @@ interface PaymentMethodItem {
 
 type DraftInput = {
   date: string;
+  ledgerMonth: string;
   description: string;
   amount: string;
   flow: "income" | "expense" | "invest";
@@ -452,6 +452,7 @@ function TransactionsContent() {
               items: chunk.map((item) => ({
                 clientId: item.clientId,
                 date: item.date,
+                ledgerMonth: item.ledgerMonth,
                 description: item.description,
                 amount: item.amount,
                 flow: item.flow,
@@ -509,8 +510,8 @@ function TransactionsContent() {
         persistDrafts(month, nextDrafts);
 
         if (createdByClientId.size > 0 && selectedMonthRef.current === month) {
-          const inserted = Array.from(createdByClientId.values()).filter((tx) =>
-            tx.date.startsWith(month),
+          const inserted = Array.from(createdByClientId.values()).filter(
+            (tx) => tx.ledgerMonth === month,
           );
           setEntryDbRows((prev) => {
             const existingIds = new Set(prev.map((row) => row.id));
@@ -632,9 +633,9 @@ function TransactionsContent() {
   };
 
   const handleAddDraft = useCallback(
-    (input: DraftInput): { savedMonth: string } => {
+    (input: DraftInput) => {
       const draft = createDraftTransaction(input);
-      const targetMonth = getDraftMonth(draft.date);
+      const targetMonth = input.ledgerMonth || selectedMonthRef.current;
 
       if (targetMonth === selectedMonthRef.current) {
         const nextDrafts = [draft, ...draftsRef.current];
@@ -649,8 +650,6 @@ function TransactionsContent() {
         }
         refreshOtherDraftMonths(selectedMonthRef.current);
       }
-
-      return { savedMonth: targetMonth };
     },
     [persistDrafts, refreshOtherDraftMonths],
   );
@@ -658,7 +657,7 @@ function TransactionsContent() {
   const handleSaveDraft = useCallback(
     (updated: DraftTransaction) => {
       const sourceMonth = selectedMonthRef.current;
-      const targetMonth = getDraftMonth(updated.date);
+      const targetMonth = updated.ledgerMonth || sourceMonth;
 
       if (targetMonth === sourceMonth) {
         const nextDrafts = draftsRef.current.map((item) =>
@@ -756,23 +755,26 @@ function TransactionsContent() {
     setIsDialogOpen(true);
   };
 
-  const handleTransactionMutated = (updated?: TransactionItem) => {
-    if (isEntryMode && updated) {
-      setEntryDbRows((prev) => {
-        if (!updated.date.startsWith(selectedMonth)) {
-          return prev.filter((row) => row.id !== updated.id);
-        }
-        const exists = prev.some((row) => row.id === updated.id);
-        return exists
-          ? prev.map((row) => (row.id === updated.id ? updated : row))
-          : [updated, ...prev];
-      });
-      return;
-    }
-    fetchTransactions();
-    fetchSummary(selectedMonth);
-    setBreakdownRefreshKey((prev) => prev + 1);
-  };
+  const handleTransactionMutated = useCallback(
+    (updated?: TransactionItem) => {
+      if (isEntryMode && updated) {
+        setEntryDbRows((prev) => {
+          if (updated.ledgerMonth !== selectedMonth) {
+            return prev.filter((row) => row.id !== updated.id);
+          }
+          const exists = prev.some((row) => row.id === updated.id);
+          return exists
+            ? prev.map((row) => (row.id === updated.id ? updated : row))
+            : [updated, ...prev];
+        });
+        return;
+      }
+      fetchTransactions();
+      fetchSummary(selectedMonth);
+      setBreakdownRefreshKey((prev) => prev + 1);
+    },
+    [isEntryMode, selectedMonth, fetchTransactions, fetchSummary],
+  );
 
   const handleToggleAutoSync = () => {
     setAutoSyncEnabled((prev) => {
@@ -920,13 +922,8 @@ function TransactionsContent() {
         categories={categories}
         paymentMethods={activePaymentMethods}
         dateInputRef={quickEntryRef}
-        onSaved={(savedDate) => {
-          if (savedDate.startsWith(selectedMonth)) {
-            handleTransactionMutated();
-          }
-        }}
+        onSaved={handleTransactionMutated}
         onAddDraft={isEntryMode ? handleAddDraft : undefined}
-        onJumpToMonth={handleMonthChange}
         onOpenFullModal={handleOpenAddModal}
       />
 
@@ -1059,19 +1056,14 @@ function TransactionsContent() {
         }}
         transaction={editingTransaction}
         draft={editingDraft}
+        defaultLedgerMonth={selectedMonth}
         categories={categories}
         paymentMethods={
           editingTransaction ? paymentMethods : activePaymentMethods
         }
         onSuccess={handleTransactionMutated}
         onSaveDraft={handleSaveDraft}
-        onCreateDraft={
-          isEntryMode
-            ? (input) => {
-                handleAddDraft(input);
-              }
-            : undefined
-        }
+        onCreateDraft={isEntryMode ? handleAddDraft : undefined}
       />
 
       <LeaveGuardDialog

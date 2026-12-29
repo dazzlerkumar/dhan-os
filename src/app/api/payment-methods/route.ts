@@ -57,7 +57,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  const { name, issuer, kind, color, statementDay, dueDay } = parseResult.data;
+  const {
+    name,
+    issuer,
+    kind,
+    color,
+    statementDay,
+    dueDay,
+    paymentMonthOffset,
+  } = parseResult.data;
 
   let sortOrder = parseResult.data.sortOrder;
   if (sortOrder === undefined) {
@@ -79,6 +87,7 @@ export async function POST(request: Request) {
         color: color ?? null,
         statementDay: statementDay ?? null,
         dueDay: dueDay ?? null,
+        paymentMonthOffset: paymentMonthOffset ?? 0,
         sortOrder,
         active: true,
       })

@@ -3,6 +3,7 @@ import type { PaginationMeta } from "./transactions";
 export interface CardStatementSummary {
   id: number;
   cycleMonth: string;
+  ledgerMonth: string;
   spend: string | null;
   generatedAmount: string | null;
   paidDate: string | null;
@@ -17,6 +18,7 @@ export interface CardListItem {
   color: string | null;
   statementDay: number | null;
   dueDay: number | null;
+  paymentMonthOffset: number;
   cyclesConfigured: boolean;
   currentCycleSpend?: string;
   currentCycleWindow?: {
@@ -40,6 +42,7 @@ export interface CardDetailResponse {
   color: string | null;
   statementDay: number | null;
   dueDay: number | null;
+  paymentMonthOffset: number;
   cyclesConfigured: boolean;
   statements: CardStatementSummary[];
   pagination: PaginationMeta;

@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { recurringTemplates, transactions } from "@/db/schema";
+import { paymentMethods, recurringTemplates, transactions } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { computeLedgerMonth } from "@/lib/cards";
+import { getTodayIST } from "@/lib/dates";
 import { logRecurringTemplateSchema } from "@/lib/validations/transaction";
 
 interface RouteContext {
@@ -59,8 +61,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  const todayStr = new Date().toISOString().split("T")[0];
-  const dateToUse = parseResult.data.date ?? todayStr;
+  const dateToUse = parseResult.data.date ?? getTodayIST();
 
   const rawAmount = parseResult.data.amount ?? template.amount;
   if (!rawAmount) {
@@ -78,11 +79,32 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
+  let methodMeta: {
+    kind: string;
+    statementDay: number | null;
+    paymentMonthOffset: number;
+  } | null = null;
+  if (template.paymentMethodId) {
+    const [method] = await db
+      .select({
+        kind: paymentMethods.kind,
+        statementDay: paymentMethods.statementDay,
+        paymentMonthOffset: paymentMethods.paymentMonthOffset,
+      })
+      .from(paymentMethods)
+      .where(eq(paymentMethods.id, template.paymentMethodId))
+      .limit(1);
+    methodMeta = method ?? null;
+  }
+
+  const ledgerMonth = computeLedgerMonth(dateToUse, methodMeta);
+
   try {
     const [newTx] = await db
       .insert(transactions)
       .values({
         date: dateToUse,
+        ledgerMonth,
         description: template.description,
         amount: numericAmount.toFixed(2),
         flow: "expense",

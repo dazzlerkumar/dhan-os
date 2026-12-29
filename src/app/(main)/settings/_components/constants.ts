@@ -17,6 +17,7 @@ export interface PaymentMethodItem {
   color: string | null;
   statementDay: number | null;
   dueDay: number | null;
+  paymentMonthOffset?: number;
   sortOrder: number;
   active: boolean;
 }

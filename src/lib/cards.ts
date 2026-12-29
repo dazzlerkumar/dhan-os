@@ -15,6 +15,12 @@ export function formatDate(year: number, month: number, day: number): string {
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
+export function shiftMonth(monthStr: string, delta: number): string {
+  const [year, month] = monthStr.slice(0, 7).split("-").map(Number);
+  const dt = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}`;
+}
+
 export function getStatementDate(
   year: number,
   month: number,
@@ -28,6 +34,13 @@ export function getPreviousDay(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   dt.setUTCDate(dt.getUTCDate() - 1);
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+}
+
+export function getNextDay(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + 1);
   return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
 }
 
@@ -71,8 +84,8 @@ export function getCycleWindowForCycleMonth(
   );
 
   return {
-    start: prevCycleStatementDate,
-    end: getPreviousDay(thisCycleStatementDate),
+    start: getNextDay(prevCycleStatementDate),
+    end: thisCycleStatementDate,
   };
 }
 
@@ -88,7 +101,7 @@ export function getCurrentCycleInfo(
 
   const stmtThisMonth = getStatementDate(todayY, todayM, statementDay);
 
-  if (todayStr >= stmtThisMonth) {
+  if (todayStr > stmtThisMonth) {
     const mostRecentCycleMonth = formatDate(todayY, todayM, 1);
     const nextY = todayM === 12 ? todayY + 1 : todayY;
     const nextM = todayM === 12 ? 1 : todayM + 1;
@@ -96,8 +109,8 @@ export function getCurrentCycleInfo(
 
     return {
       currentCycleWindow: {
-        start: stmtThisMonth,
-        end: getPreviousDay(nextStmtDate),
+        start: getNextDay(stmtThisMonth),
+        end: nextStmtDate,
       },
       mostRecentCycleMonth,
     };
@@ -110,9 +123,46 @@ export function getCurrentCycleInfo(
 
   return {
     currentCycleWindow: {
-      start: prevStmtDate,
-      end: getPreviousDay(stmtThisMonth),
+      start: getNextDay(prevStmtDate),
+      end: stmtThisMonth,
     },
     mostRecentCycleMonth,
   };
+}
+
+export function computeLedgerMonth(
+  purchaseDate: string,
+  method?: {
+    kind: string;
+    statementDay: number | null;
+    paymentMonthOffset?: number | null;
+  } | null,
+): string {
+  const purchaseMonth = purchaseDate.slice(0, 7);
+  if (
+    !method ||
+    method.kind !== "credit" ||
+    method.statementDay === null ||
+    method.statementDay === undefined
+  ) {
+    return purchaseMonth;
+  }
+
+  const [year, month, day] = purchaseDate.split("-").map(Number);
+  const clampedStatement = clampDay(year, month, method.statementDay);
+  const statementMonth =
+    day > clampedStatement ? shiftMonth(purchaseMonth, 1) : purchaseMonth;
+  const offset = method.paymentMonthOffset ?? 0;
+  return shiftMonth(statementMonth, offset);
+}
+
+export function computeStatementLedgerMonth(
+  cycleMonth: string,
+  paidDate: string | null | undefined,
+  paymentMonthOffset: number | null | undefined,
+): string {
+  if (paidDate && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(paidDate)) {
+    return paidDate.slice(0, 7);
+  }
+  return shiftMonth(cycleMonth.slice(0, 7), paymentMonthOffset ?? 0);
 }

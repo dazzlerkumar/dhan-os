@@ -70,6 +70,7 @@ export const paymentMethods = pgTable("payment_methods", {
   color: text("color"), // hex, matches the color-dot list in settings
   statementDay: integer("statement_day"), // credit cards only, nullable otherwise
   dueDay: integer("due_day"),
+  paymentMonthOffset: integer("payment_month_offset").notNull().default(0),
   sortOrder: integer("sort_order").notNull().default(0),
   active: boolean("active").notNull().default(true),
 });
@@ -95,6 +96,7 @@ export const creditCardStatements = pgTable(
       .notNull()
       .references(() => paymentMethods.id),
     cycleMonth: date("cycle_month").notNull(), // first of the month the cycle is attributed to
+    ledgerMonth: text("ledger_month").notNull(),
     spend: numeric("spend", { precision: 12, scale: 2 }),
     generatedAmount: numeric("generated_amount", { precision: 12, scale: 2 }),
     paidDate: date("paid_date"),
@@ -105,6 +107,7 @@ export const creditCardStatements = pgTable(
       t.paymentMethodId,
       t.cycleMonth,
     ),
+    ledgerMonthIdx: index("cc_stmt_ledger_month_idx").on(t.ledgerMonth),
   }),
 );
 
@@ -137,6 +140,7 @@ export const transactions = pgTable(
     id: serial("id").primaryKey(),
     clientId: text("client_id"),
     date: date("date").notNull(),
+    ledgerMonth: text("ledger_month").notNull(),
     description: text("description").notNull(),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(), // always positive; `flow` carries direction
     flow: flowEnum("flow").notNull().default("expense"),
@@ -155,6 +159,7 @@ export const transactions = pgTable(
   },
   (t) => ({
     dateIdx: index("tx_date_idx").on(t.date),
+    ledgerMonthIdx: index("tx_ledger_month_idx").on(t.ledgerMonth),
     categoryIdx: index("tx_category_idx").on(t.categoryId),
     paymentMethodIdx: index("tx_payment_method_idx").on(t.paymentMethodId),
     clientIdUnique: uniqueIndex("tx_client_id_unique").on(t.clientId),
@@ -291,6 +296,36 @@ export const sessions = pgTable(
     expiresIdx: index("sessions_expires_idx").on(t.expiresAt),
   }),
 );
+
+export const salarySettings = pgTable(
+  "salary_settings",
+  {
+    id: serial("id").primaryKey(),
+    singleton: boolean("singleton").notNull().default(true).unique(),
+    monthlySalary: numeric("monthly_salary", { precision: 14, scale: 2 })
+      .notNull()
+      .default("0"),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    singletonCheck: check(
+      "salary_settings_singleton_true",
+      sql`${t.singleton} = true`,
+    ),
+  }),
+);
+
+export const salaryPartitions = pgTable("salary_partitions", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  isExpensePartition: boolean("is_expense_partition").notNull().default(false),
+  color: text("color"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
 
 export type SessionRecord = typeof sessions.$inferSelect;
 export type NewSessionRecord = typeof sessions.$inferInsert;

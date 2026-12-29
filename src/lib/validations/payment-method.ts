@@ -9,6 +9,7 @@ export const createPaymentMethodSchema = z.object({
   color: z.string().trim().min(1).nullable().optional(),
   statementDay: z.number().int().min(1).max(31).nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  paymentMonthOffset: z.number().int().min(0).max(2).optional(),
   sortOrder: z.number().int().min(0).optional(),
 });
 
@@ -19,6 +20,7 @@ export const updatePaymentMethodSchema = z.object({
   color: z.string().trim().nullable().optional(),
   statementDay: z.number().int().min(1).max(31).nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  paymentMonthOffset: z.number().int().min(0).max(2).optional(),
   sortOrder: z.number().int().min(0).optional(),
   active: z.boolean().optional(),
 });

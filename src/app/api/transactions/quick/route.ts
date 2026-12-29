@@ -7,6 +7,7 @@ import {
   paymentMethods,
   transactions,
 } from "@/db/schema";
+import { computeLedgerMonth } from "@/lib/cards";
 import { getTodayIST } from "@/lib/dates";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
@@ -137,10 +138,20 @@ export async function POST(request: Request) {
   }
 
   let paymentMethodId: number | null = null;
+  let methodMeta: {
+    kind: string;
+    statementDay: number | null;
+    paymentMonthOffset: number;
+  } | null = null;
   if (data.paymentMethod) {
     const normalizedMethod = data.paymentMethod.toLowerCase();
     const [methodRow] = await db
-      .select({ id: paymentMethods.id })
+      .select({
+        id: paymentMethods.id,
+        kind: paymentMethods.kind,
+        statementDay: paymentMethods.statementDay,
+        paymentMonthOffset: paymentMethods.paymentMonthOffset,
+      })
       .from(paymentMethods)
       .where(
         and(
@@ -158,11 +169,13 @@ export async function POST(request: Request) {
     }
 
     paymentMethodId = methodRow.id;
+    methodMeta = methodRow;
   }
 
   const description =
     data.description || data.note || matchedCategoryName || "Quick expense";
   const dateToUse = data.date ?? getTodayIST();
+  const ledgerMonth = computeLedgerMonth(dateToUse, methodMeta);
   const isFixed = data.isFixed ?? categoryDefaultIsFixed;
 
   try {
@@ -170,6 +183,7 @@ export async function POST(request: Request) {
       .insert(transactions)
       .values({
         date: dateToUse,
+        ledgerMonth,
         description,
         amount: data.amount,
         flow: "expense",
@@ -182,6 +196,7 @@ export async function POST(request: Request) {
       .returning({
         id: transactions.id,
         date: transactions.date,
+        ledgerMonth: transactions.ledgerMonth,
         description: transactions.description,
         amount: transactions.amount,
         flow: transactions.flow,

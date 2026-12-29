@@ -38,6 +38,11 @@ export const createStatementSchema = z.object({
     .regex(dateRegex, "paidDate must be in YYYY-MM-DD format")
     .nullable()
     .optional(),
+  ledgerMonth: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "ledgerMonth must be in YYYY-MM format")
+    .optional(),
   rewards: z
     .union([z.number(), z.string()])
     .refine(
@@ -79,6 +84,11 @@ export const updateStatementSchema = z.object({
     .trim()
     .regex(dateRegex, "paidDate must be in YYYY-MM-DD format")
     .nullable()
+    .optional(),
+  ledgerMonth: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "ledgerMonth must be in YYYY-MM format")
     .optional(),
   rewards: z
     .union([z.number(), z.string()])

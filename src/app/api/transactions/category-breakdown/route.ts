@@ -1,5 +1,5 @@
+import { and, desc, eq, sum } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { and, desc, eq, gte, lt, sum } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, transactions } from "@/db/schema";
 import { getSession } from "@/lib/auth";
@@ -27,8 +27,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const range = parseMonthRange(month);
-  if (!range) {
+  if (!parseMonthRange(month)) {
     return NextResponse.json(
       { error: "Invalid month format. Expected YYYY-MM" },
       { status: 400 },
@@ -47,8 +46,7 @@ export async function GET(request: Request) {
     .where(
       and(
         eq(transactions.flow, "expense"),
-        gte(transactions.date, range.startDate),
-        lt(transactions.date, range.endDate),
+        eq(transactions.ledgerMonth, month),
       ),
     )
     .groupBy(transactions.categoryId, categories.name, categories.color)

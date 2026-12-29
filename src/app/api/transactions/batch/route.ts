@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { categories, paymentMethods, transactions } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { computeLedgerMonth } from "@/lib/cards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   type BatchTransactionItemInput,
@@ -25,6 +26,7 @@ function serializeTransaction(
   return {
     id: row.id,
     date: row.date,
+    ledgerMonth: row.ledgerMonth,
     description: row.description,
     amount: row.amount,
     flow: row.flow,
@@ -146,7 +148,10 @@ export async function POST(request: Request) {
   );
 
   const validCategoryIds = new Set<number>();
-  const activeMethodIds = new Set<number>();
+  const activeMethodMap = new Map<
+    number,
+    { kind: string; statementDay: number | null; paymentMonthOffset: number }
+  >();
 
   try {
     if (categoryIds.length > 0) {
@@ -161,12 +166,22 @@ export async function POST(request: Request) {
 
     if (methodIds.length > 0) {
       const foundMethods = await db
-        .select({ id: paymentMethods.id, active: paymentMethods.active })
+        .select({
+          id: paymentMethods.id,
+          active: paymentMethods.active,
+          kind: paymentMethods.kind,
+          statementDay: paymentMethods.statementDay,
+          paymentMonthOffset: paymentMethods.paymentMonthOffset,
+        })
         .from(paymentMethods)
         .where(inArray(paymentMethods.id, methodIds));
       for (const row of foundMethods) {
         if (row.active) {
-          activeMethodIds.add(row.id);
+          activeMethodMap.set(row.id, {
+            kind: row.kind,
+            statementDay: row.statementDay,
+            paymentMonthOffset: row.paymentMonthOffset,
+          });
         }
       }
     }
@@ -194,7 +209,7 @@ export async function POST(request: Request) {
 
     if (
       typeof item.paymentMethodId === "number" &&
-      !activeMethodIds.has(item.paymentMethodId)
+      !activeMethodMap.has(item.paymentMethodId)
     ) {
       errors.push({
         clientId: item.clientId,
@@ -217,19 +232,27 @@ export async function POST(request: Request) {
     const insertedRows = await db
       .insert(transactions)
       .values(
-        validItems.map((item) => ({
-          clientId: item.clientId,
-          date: item.date,
-          description: item.description,
-          amount: item.amount,
-          flow: item.flow,
-          isFixed: item.flow === "expense" ? item.isFixed : false,
-          categoryId: item.categoryId ?? null,
-          paymentMethodId: item.paymentMethodId ?? null,
-          recurringTemplateId: null,
-          note: item.note ?? null,
-          source: "web" as const,
-        })),
+        validItems.map((item) => {
+          const methodMeta =
+            typeof item.paymentMethodId === "number"
+              ? (activeMethodMap.get(item.paymentMethodId) ?? null)
+              : null;
+          return {
+            clientId: item.clientId,
+            date: item.date,
+            ledgerMonth:
+              item.ledgerMonth ?? computeLedgerMonth(item.date, methodMeta),
+            description: item.description,
+            amount: item.amount,
+            flow: item.flow,
+            isFixed: item.flow === "expense" ? item.isFixed : false,
+            categoryId: item.categoryId ?? null,
+            paymentMethodId: item.paymentMethodId ?? null,
+            recurringTemplateId: null,
+            note: item.note ?? null,
+            source: "web" as const,
+          };
+        }),
       )
       .onConflictDoNothing({ target: transactions.clientId })
       .returning();

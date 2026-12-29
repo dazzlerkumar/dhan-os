@@ -130,6 +130,9 @@ export async function PATCH(request: Request, context: RouteContext) {
   };
 
   if (data.date !== undefined) updatePayload.date = data.date;
+  if (data.ledgerMonth !== undefined) {
+    updatePayload.ledgerMonth = data.ledgerMonth;
+  }
   if (data.description !== undefined)
     updatePayload.description = data.description;
   if (data.amount !== undefined) updatePayload.amount = data.amount;

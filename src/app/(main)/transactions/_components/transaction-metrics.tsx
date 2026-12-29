@@ -1,6 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import pathsConfig from "@/app/config/route-paths";
 import { formatCurrency } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
 import type { TransactionSummary } from "@/types/transactions";
 
 interface TransactionMetricsProps {
@@ -29,15 +32,18 @@ export default function TransactionMetrics({
     );
   }
 
-  const income = Number.parseFloat(summary.income) || 0;
+  const basePartition = Number.parseFloat(summary.basePartition) || 0;
+  const extraIncome = Number.parseFloat(summary.extraIncome) || 0;
+  const available = Number.parseFloat(summary.available) || 0;
   const fixedExpenses = Number.parseFloat(summary.fixedExpenses) || 0;
   const variableExpenses = Number.parseFloat(summary.variableExpenses) || 0;
   const totalExpenses = fixedExpenses + variableExpenses;
-  const savings = Number.parseFloat(summary.savings) || 0;
+  const remaining = Number.parseFloat(summary.remaining) || 0;
   const cashbacks = Number.parseFloat(summary.cashbacks) || 0;
   const creditSpend = Number.parseFloat(summary.creditSpend) || 0;
   const debitSpend = Number.parseFloat(summary.debitSpend) || 0;
-  const savingsRate = income > 0 ? Math.round((savings / income) * 100) : 0;
+  const remainingRate =
+    available > 0 ? Math.round((remaining / available) * 100) : 0;
   const fixedShare =
     totalExpenses > 0 ? Math.round((fixedExpenses / totalExpenses) * 100) : 0;
 
@@ -49,51 +55,72 @@ export default function TransactionMetrics({
       <div className="flex flex-col justify-between p-5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-muted-foreground">
-            Net savings
+            Remaining
           </span>
-          {income > 0 && (
+          {available > 0 && (
             <span
-              className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
-                savings >= 0
+              className={cn(
+                "rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+                remaining >= 0
                   ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                  : "bg-rose-500/12 text-rose-600 dark:text-rose-400"
-              }`}
+                  : "bg-rose-500/12 text-rose-600 dark:text-rose-400",
+              )}
             >
-              {savingsRate}% saved
+              {remainingRate}% left
             </span>
           )}
         </div>
 
         <p
-          className={`mt-2.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-[28px] ${
-            savings >= 0
+          className={cn(
+            "mt-2.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-[28px]",
+            remaining >= 0
               ? "text-foreground"
-              : "text-rose-600 dark:text-rose-400"
-          }`}
+              : "text-rose-600 dark:text-rose-400",
+          )}
         >
-          {formatCurrency(savings)}
+          {formatCurrency(remaining)}
         </p>
 
         <p className="mt-2 text-xs text-muted-foreground tabular-nums">
           {cashbacks > 0
             ? `Includes ${formatCurrency(cashbacks, { showDecimals: false })} cashback`
-            : "Income minus total expenses"}
+            : "Available minus total expenses"}
         </p>
       </div>
 
       <div className="flex flex-col justify-between p-5">
         <span className="text-xs font-medium text-muted-foreground">
-          Income
+          {summary.expensePartitionName
+            ? `Available (${summary.expensePartitionName})`
+            : "Available budget"}
         </span>
 
         <p className="mt-2.5 text-2xl font-semibold tracking-tight text-emerald-600 tabular-nums sm:text-[28px] dark:text-emerald-400">
-          {formatCurrency(income)}
+          {formatCurrency(available)}
         </p>
 
-        <div className="mt-2 flex items-center gap-4 text-xs text-muted-foreground tabular-nums">
-          <span>
-            Cashback {formatCurrency(cashbacks, { showDecimals: false })}
-          </span>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          {basePartition > 0 ? (
+            <>
+              <span>
+                Partition{" "}
+                {formatCurrency(basePartition, { showDecimals: false })}
+              </span>
+              {extraIncome > 0 && (
+                <span>
+                  Extra {formatCurrency(extraIncome, { showDecimals: false })}
+                </span>
+              )}
+            </>
+          ) : (
+            <Link
+              href={`${pathsConfig.main.settings}?tab=salary-partitions`}
+              className="text-primary hover:underline"
+            >
+              Set expense partition in Settings
+            </Link>
+          )}
         </div>
       </div>
 

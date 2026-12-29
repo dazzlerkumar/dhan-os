@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { creditCardStatements, paymentMethods } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { normalizeCycleMonth } from "@/lib/cards";
+import { computeStatementLedgerMonth, normalizeCycleMonth } from "@/lib/cards";
 import { updateStatementSchema } from "@/lib/validations/card";
 
 interface RouteContext {
@@ -39,7 +39,10 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   const [card] = await db
-    .select({ id: paymentMethods.id })
+    .select({
+      id: paymentMethods.id,
+      paymentMonthOffset: paymentMethods.paymentMonthOffset,
+    })
     .from(paymentMethods)
     .where(
       and(eq(paymentMethods.id, cardId), eq(paymentMethods.kind, "credit")),
@@ -82,6 +85,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     spend?: string;
     generatedAmount?: string;
     paidDate?: string | null;
+    ledgerMonth?: string;
     rewards?: string;
   } = {};
 
@@ -93,6 +97,15 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
   if (parseResult.data.paidDate !== undefined) {
     updateFields.paidDate = parseResult.data.paidDate;
+  }
+  if (parseResult.data.ledgerMonth !== undefined) {
+    updateFields.ledgerMonth = parseResult.data.ledgerMonth;
+  } else if (parseResult.data.paidDate !== undefined) {
+    updateFields.ledgerMonth = computeStatementLedgerMonth(
+      existing.cycleMonth,
+      parseResult.data.paidDate,
+      card.paymentMonthOffset,
+    );
   }
   if (parseResult.data.rewards !== undefined) {
     updateFields.rewards = parseResult.data.rewards;
@@ -150,7 +163,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
   }
 
   const [card] = await db
-    .select({ id: paymentMethods.id })
+    .select({
+      id: paymentMethods.id,
+      paymentMonthOffset: paymentMethods.paymentMonthOffset,
+    })
     .from(paymentMethods)
     .where(
       and(eq(paymentMethods.id, cardId), eq(paymentMethods.kind, "credit")),

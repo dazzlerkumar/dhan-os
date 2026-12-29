@@ -8,6 +8,7 @@ import {
   transactions,
 } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { computeLedgerMonth } from "@/lib/cards";
 import {
   MAX_TRANSACTIONS_LIMIT,
   createTransactionSchema,
@@ -54,10 +55,14 @@ export async function GET(request: Request) {
   );
   const offset = (page - 1) * limit;
 
-  const conditions = [
-    gte(transactions.date, range.startDate),
-    lt(transactions.date, range.endDate),
-  ];
+  const dateMode = searchParams.get("dateMode");
+  const conditions =
+    dateMode === "purchase"
+      ? [
+          gte(transactions.date, range.startDate),
+          lt(transactions.date, range.endDate),
+        ]
+      : [eq(transactions.ledgerMonth, month)];
 
   const categoryIdParam = searchParams.get("categoryId");
   if (categoryIdParam) {
@@ -186,9 +191,19 @@ export async function POST(request: Request) {
     }
   }
 
+  let methodMeta: {
+    kind: string;
+    statementDay: number | null;
+    paymentMonthOffset: number;
+  } | null = null;
   if (data.paymentMethodId) {
     const [method] = await db
-      .select({ id: paymentMethods.id })
+      .select({
+        id: paymentMethods.id,
+        kind: paymentMethods.kind,
+        statementDay: paymentMethods.statementDay,
+        paymentMonthOffset: paymentMethods.paymentMonthOffset,
+      })
       .from(paymentMethods)
       .where(eq(paymentMethods.id, data.paymentMethodId))
       .limit(1);
@@ -199,6 +214,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+    methodMeta = method;
   }
 
   if (data.recurringTemplateId) {
@@ -217,10 +233,14 @@ export async function POST(request: Request) {
   }
 
   try {
+    const ledgerMonth =
+      data.ledgerMonth ?? computeLedgerMonth(data.date, methodMeta);
+
     const [newTransaction] = await db
       .insert(transactions)
       .values({
         date: data.date,
+        ledgerMonth,
         description: data.description,
         amount: data.amount,
         flow: data.flow,

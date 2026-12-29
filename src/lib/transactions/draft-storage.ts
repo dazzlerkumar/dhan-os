@@ -35,38 +35,57 @@ function isQuotaError(error: unknown): boolean {
   return false;
 }
 
-function isValidDraft(value: unknown): value is DraftTransaction {
+function normalizeDraft(
+  value: unknown,
+  fallbackMonth: string,
+): DraftTransaction | null {
   if (typeof value !== "object" || value === null) {
-    return false;
+    return null;
   }
   const item = value as Record<string, unknown>;
-  const validFlow =
-    item.flow === "income" || item.flow === "expense" || item.flow === "invest";
-  const validStatus =
-    item.syncStatus === "pending" || item.syncStatus === "failed";
-  const validCategory =
-    item.categoryId === null || typeof item.categoryId === "number";
-  const validPayment =
-    item.paymentMethodId === null || typeof item.paymentMethodId === "number";
-  const validNote = item.note === null || typeof item.note === "string";
-  const validSyncError =
-    item.syncError === null || typeof item.syncError === "string";
+  const flow = item.flow;
+  const syncStatus = item.syncStatus;
+  if (
+    typeof item.clientId !== "string" ||
+    typeof item.date !== "string" ||
+    typeof item.description !== "string" ||
+    typeof item.amount !== "string" ||
+    (flow !== "income" && flow !== "expense" && flow !== "invest") ||
+    typeof item.isFixed !== "boolean" ||
+    (item.categoryId !== null && typeof item.categoryId !== "number") ||
+    (item.paymentMethodId !== null &&
+      typeof item.paymentMethodId !== "number") ||
+    (item.note !== null && typeof item.note !== "string") ||
+    (syncStatus !== "pending" && syncStatus !== "failed") ||
+    (item.syncError !== null && typeof item.syncError !== "string") ||
+    typeof item.createdAt !== "string" ||
+    typeof item.updatedAt !== "string"
+  ) {
+    return null;
+  }
 
-  return (
-    typeof item.clientId === "string" &&
-    typeof item.date === "string" &&
-    typeof item.description === "string" &&
-    typeof item.amount === "string" &&
-    validFlow &&
-    typeof item.isFixed === "boolean" &&
-    validCategory &&
-    validPayment &&
-    validNote &&
-    validStatus &&
-    validSyncError &&
-    typeof item.createdAt === "string" &&
-    typeof item.updatedAt === "string"
-  );
+  const ledgerMonth =
+    typeof item.ledgerMonth === "string" &&
+    MONTH_KEY_REGEX.test(item.ledgerMonth)
+      ? item.ledgerMonth
+      : fallbackMonth;
+
+  return {
+    clientId: item.clientId,
+    date: item.date,
+    ledgerMonth,
+    description: item.description,
+    amount: item.amount,
+    flow,
+    isFixed: item.isFixed,
+    categoryId: item.categoryId,
+    paymentMethodId: item.paymentMethodId,
+    note: item.note,
+    syncStatus,
+    syncError: item.syncError,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
 }
 
 export function getDraftStorageKey(month: string): string {
@@ -102,7 +121,14 @@ export function loadDraftsForMonth(
   if (!Array.isArray(parsed)) {
     return { ok: false, reason: "corrupt" };
   }
-  return { ok: true, value: parsed.filter(isValidDraft) };
+  const normalized: DraftTransaction[] = [];
+  for (const item of parsed) {
+    const draft = normalizeDraft(item, month);
+    if (draft) {
+      normalized.push(draft);
+    }
+  }
+  return { ok: true, value: normalized };
 }
 
 export function saveDraftsForMonth(
@@ -169,6 +195,7 @@ export function countAllDrafts(): number {
 
 export function createDraftTransaction(input: {
   date: string;
+  ledgerMonth: string;
   description: string;
   amount: string;
   flow: "income" | "expense" | "invest";
@@ -181,6 +208,7 @@ export function createDraftTransaction(input: {
   return {
     clientId: crypto.randomUUID(),
     date: input.date,
+    ledgerMonth: input.ledgerMonth,
     description: input.description,
     amount: input.amount,
     flow: input.flow,

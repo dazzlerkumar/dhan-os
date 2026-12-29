@@ -1,6 +1,7 @@
 export interface TransactionItem {
   id: number;
   date: string;
+  ledgerMonth: string;
   description: string;
   amount: string;
   flow: "income" | "expense" | "invest";
@@ -28,12 +29,32 @@ export interface TransactionsResponse {
 
 export interface TransactionSummary {
   income: string;
+  basePartition: string;
+  extraIncome: string;
+  available: string;
+  expensePartitionName: string | null;
   fixedExpenses: string;
   variableExpenses: string;
   creditSpend: string;
   debitSpend: string;
   cashbacks: string;
   savings: string;
+  remaining: string;
+}
+
+export interface SalaryPartitionItem {
+  id: number;
+  name: string;
+  amount: string;
+  isExpensePartition: boolean;
+  color: string | null;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface SalarySettingsResponse {
+  monthlySalary: string;
+  partitions: SalaryPartitionItem[];
 }
 
 export interface CategoryBreakdownItem {
@@ -63,6 +84,7 @@ export type DraftSyncStatus = "pending" | "failed";
 export interface DraftTransaction {
   clientId: string;
   date: string;
+  ledgerMonth: string;
   description: string;
   amount: string;
   flow: "income" | "expense" | "invest";

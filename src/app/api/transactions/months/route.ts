@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { transactions } from "@/db/schema";
 import { getSession } from "@/lib/auth";
@@ -18,7 +17,7 @@ export async function GET() {
 
   const rows = await db
     .selectDistinct({
-      month: sql<string>`to_char(${transactions.date}, 'YYYY-MM')`,
+      month: transactions.ledgerMonth,
     })
     .from(transactions);
 

@@ -12,10 +12,16 @@ export const clientIdSchema = z
   .trim()
   .regex(/^[a-zA-Z0-9_-]{1,64}$/, "Invalid client ID");
 
+export const ledgerMonthSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "ledgerMonth must be in YYYY-MM format");
+
 export const createTransactionSchema = z.object({
   date: z
     .string()
     .regex(dateRegex, "Date must be a valid date in YYYY-MM-DD format"),
+  ledgerMonth: ledgerMonthSchema.optional(),
   description: z.string().trim().min(1, "Description is required"),
   amount: z
     .union([z.number(), z.string()])
@@ -45,6 +51,7 @@ export const batchTransactionItemSchema = z
         isValidCalendarDate,
         "Date must be a valid calendar date in YYYY-MM-DD format",
       ),
+    ledgerMonth: ledgerMonthSchema.optional(),
     description: z.string().trim().min(1, "Description is required"),
     amount: z
       .union([z.number(), z.string()])
@@ -76,6 +83,7 @@ export const updateTransactionSchema = z.object({
     .string()
     .regex(dateRegex, "Date must be a valid date in YYYY-MM-DD format")
     .optional(),
+  ledgerMonth: ledgerMonthSchema.optional(),
   description: z
     .string()
     .trim()

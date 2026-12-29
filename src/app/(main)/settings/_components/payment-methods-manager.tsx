@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ColorPickerPopover from "./color-picker-popover";
 import {
@@ -27,6 +28,7 @@ export default function PaymentMethodsManager() {
   const [newColor, setNewColor] = useState<string>(CATEGORY_PALETTE[3].hex);
   const [newStatementDay, setNewStatementDay] = useState("");
   const [newDueDay, setNewDueDay] = useState("");
+  const [newPaymentMonthOffset, setNewPaymentMonthOffset] = useState(0);
   const [isSubmittingNew, setIsSubmittingNew] = useState(false);
   const [newRowError, setNewRowError] = useState<string | null>(null);
   const newNameInputRef = useRef<HTMLInputElement>(null);
@@ -232,6 +234,7 @@ export default function PaymentMethodsManager() {
           color: newColor,
           statementDay: sDay && sDay >= 1 && sDay <= 31 ? sDay : null,
           dueDay: dDay && dDay >= 1 && dDay <= 31 ? dDay : null,
+          paymentMonthOffset: newKind === "credit" ? newPaymentMonthOffset : 0,
         }),
       });
 
@@ -247,6 +250,7 @@ export default function PaymentMethodsManager() {
       setNewKind("upi");
       setNewStatementDay("");
       setNewDueDay("");
+      setNewPaymentMonthOffset(0);
       setIsAdding(false);
 
       const nextIndex =
@@ -483,6 +487,31 @@ export default function PaymentMethodsManager() {
                         placeholder="21"
                         className="w-8 rounded bg-background px-1 py-0.5 text-center text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                       />
+                    </label>
+                    <span className="text-border">|</span>
+                    <label className="flex items-center gap-1">
+                      <span className="text-[11px] text-muted-foreground/80">
+                        Paid:
+                      </span>
+                      <div className="relative">
+                        <select
+                          value={newPaymentMonthOffset}
+                          onChange={(e) =>
+                            setNewPaymentMonthOffset(
+                              Number.parseInt(e.target.value, 10),
+                            )
+                          }
+                          className="cursor-pointer appearance-none rounded bg-background py-0.5 pl-1.5 pr-5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        >
+                          <option value={0}>Same mo</option>
+                          <option value={1}>Next mo</option>
+                          <option value={2}>+2 mo</option>
+                        </select>
+                        <ChevronDown
+                          className="pointer-events-none absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      </div>
                     </label>
                   </div>
                 )}

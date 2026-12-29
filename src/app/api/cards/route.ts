@@ -85,6 +85,7 @@ export async function GET(request: Request) {
         .select({
           id: creditCardStatements.id,
           cycleMonth: creditCardStatements.cycleMonth,
+          ledgerMonth: creditCardStatements.ledgerMonth,
           spend: creditCardStatements.spend,
           generatedAmount: creditCardStatements.generatedAmount,
           paidDate: creditCardStatements.paidDate,
@@ -99,6 +100,7 @@ export async function GET(request: Request) {
         ? {
             id: recentStatement.id,
             cycleMonth: recentStatement.cycleMonth,
+            ledgerMonth: recentStatement.ledgerMonth,
             spend: recentStatement.spend,
             generatedAmount: recentStatement.generatedAmount,
             paidDate: recentStatement.paidDate,
@@ -115,6 +117,7 @@ export async function GET(request: Request) {
           color: card.color,
           statementDay: card.statementDay,
           dueDay: card.dueDay,
+          paymentMonthOffset: card.paymentMonthOffset,
           cyclesConfigured: false,
           lastStatement,
           pendingStatement: false,
@@ -168,6 +171,7 @@ export async function GET(request: Request) {
         color: card.color,
         statementDay: card.statementDay,
         dueDay: card.dueDay,
+        paymentMonthOffset: card.paymentMonthOffset,
         cyclesConfigured: true,
         currentCycleSpend,
         currentCycleWindow: cycleInfo.currentCycleWindow,

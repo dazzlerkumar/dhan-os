@@ -1,13 +1,24 @@
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { and, eq, gte, lt } from "drizzle-orm";
 import { db } from "@/db";
 import {
   creditCardStatements,
   paymentMethods,
+  salaryPartitions,
   transactions,
 } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { parseMonthRange } from "@/lib/validations/transaction";
+
+function toPaise(value: string | number | null | undefined): number {
+  if (value === null || value === undefined) return 0;
+  const num = typeof value === "number" ? value : Number.parseFloat(value);
+  return Number.isFinite(num) ? Math.round(num * 100) : 0;
+}
+
+function fromPaise(paise: number): string {
+  return (paise / 100).toFixed(2);
+}
 
 export async function GET(request: Request) {
   let session: unknown;
@@ -31,13 +42,26 @@ export async function GET(request: Request) {
     );
   }
 
-  const range = parseMonthRange(month);
-  if (!range) {
+  if (!parseMonthRange(month)) {
     return NextResponse.json(
       { error: "Invalid month format. Expected YYYY-MM" },
       { status: 400 },
     );
   }
+
+  const [expensePartition] = await db
+    .select({
+      name: salaryPartitions.name,
+      amount: salaryPartitions.amount,
+    })
+    .from(salaryPartitions)
+    .where(
+      and(
+        eq(salaryPartitions.isExpensePartition, true),
+        eq(salaryPartitions.active, true),
+      ),
+    )
+    .limit(1);
 
   const txRows = await db
     .select({
@@ -51,34 +75,29 @@ export async function GET(request: Request) {
       paymentMethods,
       eq(transactions.paymentMethodId, paymentMethods.id),
     )
-    .where(
-      and(
-        gte(transactions.date, range.startDate),
-        lt(transactions.date, range.endDate),
-      ),
-    );
+    .where(eq(transactions.ledgerMonth, month));
 
-  let income = 0;
-  let fixedExpenses = 0;
-  let variableExpenses = 0;
-  let creditSpend = 0;
-  let debitSpend = 0;
+  let extraIncomePaise = 0;
+  let fixedPaise = 0;
+  let variablePaise = 0;
+  let creditPaise = 0;
+  let debitPaise = 0;
 
   for (const row of txRows) {
-    const amt = Number(row.amount) || 0;
+    const paise = toPaise(row.amount);
     if (row.flow === "income") {
-      income += amt;
+      extraIncomePaise += paise;
     } else if (row.flow === "expense") {
       if (row.isFixed) {
-        fixedExpenses += amt;
+        fixedPaise += paise;
       } else {
-        variableExpenses += amt;
+        variablePaise += paise;
       }
 
       if (row.paymentKind === "credit") {
-        creditSpend += amt;
+        creditPaise += paise;
       } else {
-        debitSpend += amt;
+        debitPaise += paise;
       }
     }
   }
@@ -88,29 +107,32 @@ export async function GET(request: Request) {
       rewards: creditCardStatements.rewards,
     })
     .from(creditCardStatements)
-    .where(
-      and(
-        gte(creditCardStatements.cycleMonth, range.startDate),
-        lt(creditCardStatements.cycleMonth, range.endDate),
-      ),
-    );
+    .where(eq(creditCardStatements.ledgerMonth, month));
 
-  let cashbacks = 0;
+  let cashbacksPaise = 0;
   for (const row of statementRows) {
-    cashbacks += Number(row.rewards) || 0;
+    cashbacksPaise += toPaise(row.rewards);
   }
 
-  const savings = income - fixedExpenses - variableExpenses + cashbacks;
+  const basePartitionPaise = toPaise(expensePartition?.amount);
+  const availablePaise = basePartitionPaise + extraIncomePaise;
+  const remainingPaise =
+    availablePaise - fixedPaise - variablePaise + cashbacksPaise;
 
   return NextResponse.json(
     {
-      income: income.toFixed(2),
-      fixedExpenses: fixedExpenses.toFixed(2),
-      variableExpenses: variableExpenses.toFixed(2),
-      creditSpend: creditSpend.toFixed(2),
-      debitSpend: debitSpend.toFixed(2),
-      cashbacks: cashbacks.toFixed(2),
-      savings: savings.toFixed(2),
+      income: fromPaise(availablePaise),
+      basePartition: fromPaise(basePartitionPaise),
+      extraIncome: fromPaise(extraIncomePaise),
+      available: fromPaise(availablePaise),
+      expensePartitionName: expensePartition?.name ?? null,
+      fixedExpenses: fromPaise(fixedPaise),
+      variableExpenses: fromPaise(variablePaise),
+      creditSpend: fromPaise(creditPaise),
+      debitSpend: fromPaise(debitPaise),
+      cashbacks: fromPaise(cashbacksPaise),
+      savings: fromPaise(remainingPaise),
+      remaining: fromPaise(remainingPaise),
     },
     { status: 200 },
   );

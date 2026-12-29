@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getTodayIST, isValidCalendarDate } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 import type { DraftTransaction, TransactionItem } from "@/types/transactions";
 
 interface CategoryMeta {
@@ -30,12 +31,14 @@ interface TransactionDialogProps {
   onClose: () => void;
   transaction: TransactionItem | null;
   draft?: DraftTransaction | null;
+  defaultLedgerMonth: string;
   categories: CategoryMeta[];
   paymentMethods: PaymentMethodMeta[];
   onSuccess: (updated?: TransactionItem) => void;
   onSaveDraft?: (updated: DraftTransaction) => void;
   onCreateDraft?: (input: {
     date: string;
+    ledgerMonth: string;
     description: string;
     amount: string;
     flow: "income" | "expense" | "invest";
@@ -60,6 +63,7 @@ export default function TransactionDialog({
   onClose,
   transaction,
   draft = null,
+  defaultLedgerMonth,
   categories,
   paymentMethods,
   onSuccess,
@@ -69,6 +73,7 @@ export default function TransactionDialog({
   const isEdit = Boolean(transaction || draft);
 
   const [date, setDate] = useState(() => getTodayIST());
+  const [ledgerMonth, setLedgerMonth] = useState(defaultLedgerMonth);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [flow, setFlow] = useState<"income" | "expense" | "invest">("expense");
@@ -85,6 +90,7 @@ export default function TransactionDialog({
     const source = draft ?? transaction;
     if (source) {
       setDate(source.date);
+      setLedgerMonth(source.ledgerMonth || defaultLedgerMonth);
       setDescription(source.description);
       setAmount(source.amount);
       setFlow(source.flow);
@@ -94,6 +100,7 @@ export default function TransactionDialog({
       setNote(source.note || "");
     } else {
       setDate(getTodayIST());
+      setLedgerMonth(defaultLedgerMonth);
       setDescription("");
       setAmount("");
       setFlow("expense");
@@ -103,7 +110,7 @@ export default function TransactionDialog({
       setNote("");
     }
     setErrorMessage(null);
-  }, [isOpen, transaction, draft]);
+  }, [isOpen, transaction, draft, defaultLedgerMonth]);
 
   const handleCategoryChange = (newCatId: number | null) => {
     setCategoryId(newCatId);
@@ -135,8 +142,15 @@ export default function TransactionDialog({
       return;
     }
 
+    const targetLedgerMonth = (ledgerMonth || defaultLedgerMonth).trim();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(targetLedgerMonth)) {
+      setErrorMessage("Enter a valid budget month (YYYY-MM).");
+      return;
+    }
+
     const normalized = {
       date,
+      ledgerMonth: targetLedgerMonth,
       description: description.trim(),
       amount: numAmount.toFixed(2),
       flow,
@@ -240,11 +254,12 @@ export default function TransactionDialog({
                   type="button"
                   aria-pressed={flow === option.value}
                   onClick={() => setFlow(option.value)}
-                  className={`cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
+                  className={cn(
+                    "cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
                     flow === option.value
                       ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
                 >
                   {option.label}
                 </button>
@@ -293,7 +308,7 @@ export default function TransactionDialog({
                   placeholder="0.00"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className={`${fieldClass} pl-7 font-medium tabular-nums`}
+                  className={cn(fieldClass, "pl-7 font-medium tabular-nums")}
                 />
               </div>
             </div>
@@ -305,7 +320,7 @@ export default function TransactionDialog({
                 htmlFor="tx-date"
                 className="mb-1 block text-xs font-medium text-muted-foreground"
               >
-                Date
+                Purchase date
               </label>
               <input
                 id="tx-date"
@@ -313,42 +328,67 @@ export default function TransactionDialog({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className={`${fieldClass} tabular-nums`}
+                className={cn(
+                  fieldClass,
+                  "tabular-nums dark:[color-scheme:dark]",
+                )}
               />
             </div>
 
-            {flow === "expense" && (
-              <div>
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Expense type
-                </span>
-                <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsFixed(false)}
-                    className={`cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
-                      !isFixed
-                        ? "bg-card text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Variable
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsFixed(true)}
-                    className={`cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
-                      isFixed
-                        ? "bg-card text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Fixed
-                  </button>
-                </div>
-              </div>
-            )}
+            <div>
+              <label
+                htmlFor="tx-ledger-month"
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+              >
+                Budget month
+              </label>
+              <input
+                id="tx-ledger-month"
+                type="month"
+                required
+                value={ledgerMonth}
+                onChange={(e) => setLedgerMonth(e.target.value)}
+                className={cn(
+                  fieldClass,
+                  "tabular-nums dark:[color-scheme:dark]",
+                )}
+              />
+            </div>
           </div>
+
+          {flow === "expense" && (
+            <div>
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">
+                Expense type
+              </span>
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setIsFixed(false)}
+                  className={cn(
+                    "cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                    !isFixed
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Variable
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsFixed(true)}
+                  className={cn(
+                    "cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                    isFixed
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Fixed
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -369,7 +409,10 @@ export default function TransactionDialog({
                         : null,
                     )
                   }
-                  className={`${fieldClass} cursor-pointer appearance-none pr-8`}
+                  className={cn(
+                    fieldClass,
+                    "cursor-pointer appearance-none pr-8",
+                  )}
                 >
                   <option value="">No category</option>
                   {categories.map((c) => (
@@ -403,7 +446,10 @@ export default function TransactionDialog({
                         : null,
                     )
                   }
-                  className={`${fieldClass} cursor-pointer appearance-none pr-8`}
+                  className={cn(
+                    fieldClass,
+                    "cursor-pointer appearance-none pr-8",
+                  )}
                 >
                   <option value="">No method</option>
                   {paymentMethods.map((m) => (

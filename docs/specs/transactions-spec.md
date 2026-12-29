@@ -4,6 +4,8 @@
 
 The ledger itself — every income and expense row, plus the aggregation endpoints the dashboard needs to reproduce what the sheet currently computes by hand (monthly totals, category breakdown, Fixed/Variable split).
 
+See [cashflow-system-pattern.md](./cashflow-system-pattern.md) for the authoritative `ledger_month` vs purchase `date` model, credit card `payment_month_offset` rules, Salary Partitions baseline (`base_partition + extra_income`), and worked October/December examples.
+
 ## 2. Data Model
 
 Table: `transactions` (as finalized earlier, with one addition below)

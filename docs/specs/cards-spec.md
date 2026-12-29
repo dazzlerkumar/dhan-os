@@ -11,9 +11,11 @@ No new tables beyond what's already in `schema.ts`:
 - **`paymentMethods`** (`kind = 'credit'` rows only, for this module's purposes) — `statementDay` and `dueDay` drive all cycle math below.
 - **`creditCardStatements`** — one row per billing cycle: `paymentMethodId`, `cycleMonth`, `spend`, `generatedAmount`, `paidDate`, `rewards`. Unique on `(paymentMethodId, cycleMonth)`.
 
-**Cycle boundary definition** (this needed pinning down — worth reading before building the queries below):
+**Cycle boundary definition (inclusive):**
 
-`cycleMonth` is the calendar month in which the statement *generates* — i.e., the month containing `statementDay`. The spend window for that cycle is `[previous cycle's statementDay, this cycle's statementDay − 1 day]`. Example: `statementDay = 1` → the cycle generating on Sep 1 covers spend from Aug 1 to Aug 31, and is stored as `cycleMonth = 2026-09-01`.
+See [cashflow-system-pattern.md](./cashflow-system-pattern.md) for full `payment_month_offset` and `ledger_month` rules.
+
+`cycleMonth` is the calendar month in which the statement *generates* — i.e., the month containing `statementDay`. The spend window for that cycle is `[previous cycle's statementDay + 1 day, this cycle's statementDay]` inclusive. Example: `statementDay = 19`, `cycleMonth = 2026-09` covers `2026-08-20` to `2026-09-19`; `statementDay = 9`, `cycleMonth = 2026-10` covers `2026-09-10` to `2026-10-09`. Each card configures `paymentMonthOffset` (`0` = same month, `1` = next month, `2` = +2 months) to determine which `ledger_month` absorbs the statement's cashbacks and spend.
 
 **Important cross-module note:** this cycle window is independent of the calendar-month scoping used by `GET /api/transactions?month=`. Your sheet's own monthly tabs already mix the two — the "Sep 26" tab's Credit Cards table aggregates spend from transactions dated across July–August, because it's reporting the *cycle* that bills in September, not September's calendar transactions. This module's queries run directly against `transactions` using the computed cycle date range, not through the month-scoped Transactions endpoint — so there's no actual conflict, but it's worth knowing these two "month" concepts (calendar month vs. billing cycle) are genuinely different things in this app, same as they were in the sheet.
 
