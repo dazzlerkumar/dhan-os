@@ -9,6 +9,7 @@ import {
 } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import {
+  MAX_TRANSACTIONS_LIMIT,
   createTransactionSchema,
   parseMonthRange,
 } from "@/lib/validations/transaction";
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     Number.parseInt(searchParams.get("page") ?? "1", 10) || 1,
   );
   const limit = Math.min(
-    100,
+    MAX_TRANSACTIONS_LIMIT,
     Math.max(1, Number.parseInt(searchParams.get("limit") ?? "50", 10) || 50),
   );
   const offset = (page - 1) * limit;

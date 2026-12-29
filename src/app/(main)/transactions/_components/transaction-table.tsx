@@ -32,7 +32,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCurrency, formatDateDisplay } from "@/lib/formatters";
-import type { PaginationMeta, TransactionItem } from "@/types/transactions";
+import type {
+  DraftTransaction,
+  PaginationMeta,
+  TransactionItem,
+  TransactionRow,
+} from "@/types/transactions";
 import TransactionFilters from "./transaction-filters";
 
 export type SortField = "date" | "amount" | "description";
@@ -53,6 +58,7 @@ interface PaymentMethodInfo {
 
 interface TransactionTableProps {
   transactions: TransactionItem[];
+  rows?: TransactionRow[];
   pagination: PaginationMeta;
   isLoading: boolean;
   categories: CategoryInfo[];
@@ -77,6 +83,8 @@ interface TransactionTableProps {
   onLimitChange: (newLimit: number) => void;
   onEditTransaction: (tx: TransactionItem) => void;
   onDeleteTransaction: (tx: TransactionItem) => void;
+  onEditDraft?: (draft: DraftTransaction) => void;
+  onDeleteDraft?: (draft: DraftTransaction) => void;
 }
 
 const FLOW_TABS: Array<{ value: FlowFilter; label: string }> = [
@@ -112,7 +120,10 @@ function SortIcon({
   );
 }
 
-function getTypeBadge(tx: TransactionItem): {
+function getTypeBadge(tx: {
+  flow: "income" | "expense" | "invest";
+  isFixed: boolean;
+}): {
   label: string;
   className: string;
 } {
@@ -143,6 +154,7 @@ function getTypeBadge(tx: TransactionItem): {
 
 export default function TransactionTable({
   transactions,
+  rows,
   pagination,
   isLoading,
   categories,
@@ -167,7 +179,19 @@ export default function TransactionTable({
   onLimitChange,
   onEditTransaction,
   onDeleteTransaction,
+  onEditDraft,
+  onDeleteDraft,
 }: TransactionTableProps) {
+  const displayRows: TransactionRow[] = useMemo(
+    () =>
+      rows ??
+      transactions.map((transaction) => ({
+        kind: "committed" as const,
+        key: `tx:${transaction.id}`,
+        transaction,
+      })),
+    [rows, transactions],
+  );
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
     [categories],
@@ -412,7 +436,7 @@ export default function TransactionTable({
                   </TableCell>
                 </TableRow>
               ))
-            ) : transactions.length === 0 ? (
+            ) : displayRows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={6} className="py-14 text-center">
                   <div className="mx-auto flex max-w-xs flex-col items-center">
@@ -445,27 +469,50 @@ export default function TransactionTable({
                 </TableCell>
               </TableRow>
             ) : (
-              transactions.map((tx) => {
-                const category = tx.categoryId
-                  ? categoryMap.get(tx.categoryId)
+              displayRows.map((row) => {
+                const isDraft = row.kind === "draft";
+                const item = isDraft ? row.draft : row.transaction;
+                const category = item.categoryId
+                  ? categoryMap.get(item.categoryId)
                   : null;
-                const method = tx.paymentMethodId
-                  ? methodMap.get(tx.paymentMethodId)
+                const method = item.paymentMethodId
+                  ? methodMap.get(item.paymentMethodId)
                   : null;
-                const typeBadge = getTypeBadge(tx);
-                const amountVal = Number.parseFloat(tx.amount) || 0;
-                const isIncome = tx.flow === "income";
-                const isInvest = tx.flow === "invest";
+                const typeBadge = getTypeBadge(item);
+                const amountVal = Number.parseFloat(item.amount) || 0;
+                const isIncome = item.flow === "income";
+                const isInvest = item.flow === "invest";
+                const isFailedDraft =
+                  isDraft && row.draft.syncStatus === "failed";
 
                 return (
                   <TableRow
-                    key={tx.id}
-                    className="group border-border/50 transition-colors hover:bg-muted/35 motion-reduce:transition-none"
+                    key={row.key}
+                    className={`group border-border/50 transition-colors hover:bg-muted/35 motion-reduce:transition-none ${
+                      isFailedDraft
+                        ? "bg-destructive/5"
+                        : isDraft
+                          ? "bg-amber-500/[0.04]"
+                          : ""
+                    }`}
                   >
                     <TableCell className="max-w-[260px] py-3 pl-4 sm:max-w-[300px] sm:pl-5">
-                      <p className="truncate text-[13.5px] font-medium text-foreground">
-                        {tx.description}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-[13.5px] font-medium text-foreground">
+                          {item.description}
+                        </p>
+                        {isDraft && (
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              isFailedDraft
+                                ? "bg-destructive/15 text-destructive"
+                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                            }`}
+                          >
+                            {isFailedDraft ? "Failed" : "Unsynced"}
+                          </span>
+                        )}
+                      </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                         {category ? (
                           <span className="inline-flex items-center gap-1.5">
@@ -483,21 +530,26 @@ export default function TransactionTable({
                           <span>Uncategorized</span>
                         )}
                         <span className="sm:hidden">
-                          {formatDateDisplay(tx.date)}
+                          {formatDateDisplay(item.date)}
                         </span>
                         {method && (
                           <span className="lg:hidden">{method.name}</span>
                         )}
-                        {tx.note && (
+                        {item.note && (
                           <span className="truncate text-muted-foreground/75">
-                            {tx.note}
+                            {item.note}
                           </span>
                         )}
                       </div>
+                      {isFailedDraft && row.draft.syncError && (
+                        <p className="mt-1 text-[11px] text-destructive">
+                          {row.draft.syncError}
+                        </p>
+                      )}
                     </TableCell>
 
                     <TableCell className="hidden whitespace-nowrap py-3 text-xs text-muted-foreground tabular-nums sm:table-cell">
-                      {formatDateDisplay(tx.date)}
+                      {formatDateDisplay(item.date)}
                     </TableCell>
 
                     <TableCell className="hidden py-3 md:table-cell">
@@ -543,7 +595,7 @@ export default function TransactionTable({
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                              aria-label={`Actions for ${tx.description}`}
+                              aria-label={`Actions for ${item.description}`}
                             />
                           }
                         >
@@ -554,7 +606,13 @@ export default function TransactionTable({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-36">
                           <DropdownMenuItem
-                            onClick={() => onEditTransaction(tx)}
+                            onClick={() => {
+                              if (isDraft) {
+                                onEditDraft?.(row.draft);
+                              } else {
+                                onEditTransaction(row.transaction);
+                              }
+                            }}
                             className="cursor-pointer"
                           >
                             <Pencil
@@ -565,7 +623,13 @@ export default function TransactionTable({
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             variant="destructive"
-                            onClick={() => onDeleteTransaction(tx)}
+                            onClick={() => {
+                              if (isDraft) {
+                                onDeleteDraft?.(row.draft);
+                              } else {
+                                onDeleteTransaction(row.transaction);
+                              }
+                            }}
                             className="cursor-pointer"
                           >
                             <Trash2

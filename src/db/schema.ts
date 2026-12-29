@@ -135,6 +135,7 @@ export const transactions = pgTable(
   "transactions",
   {
     id: serial("id").primaryKey(),
+    clientId: text("client_id"),
     date: date("date").notNull(),
     description: text("description").notNull(),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(), // always positive; `flow` carries direction
@@ -156,6 +157,7 @@ export const transactions = pgTable(
     dateIdx: index("tx_date_idx").on(t.date),
     categoryIdx: index("tx_category_idx").on(t.categoryId),
     paymentMethodIdx: index("tx_payment_method_idx").on(t.paymentMethodId),
+    clientIdUnique: uniqueIndex("tx_client_id_unique").on(t.clientId),
   }),
 );
 

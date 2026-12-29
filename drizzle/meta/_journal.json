@@ -43,6 +43,13 @@
       "when": 1798478539483,
       "tag": "0005_magical_texas_twister",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798531242733,
+      "tag": "0006_light_quicksilver",
+      "breakpoints": true
     }
   ]
 }

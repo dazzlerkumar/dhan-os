@@ -14,13 +14,13 @@ Table: `transactions` (as finalized earlier, with one addition below)
 | `date` | date | not null |  |
 | `description` | text | not null |  |
 | `amount` | numeric(12,2) | not null | Always positive; `flow` carries direction |
-| `flow` | enum(`income`, `expense`) | not null, default `expense` |  |
+| `flow` | enum(`income`, `expense`, `invest`) | not null, default `expense` | |
 | `isFixed` | boolean | not null, default false | Pre-filled from category's `defaultType` at creation, freely editable after |
 | `categoryId` | FK → categories | nullable | Null for income rows |
 | `paymentMethodId` | FK → payment_methods | nullable |  |
 | `recurringTemplateId` | FK → recurring_templates | nullable | **New** — set only when the row was created via "log this month's X"; lets a template's typical amount be refined from what actually got logged, and lets the UI show "from your SIP template" provenance if useful later |
 | `note` | text | nullable |  |
-| `source` | enum(`web`, `shortcut`) | not null, default `web` | The `shortcut` value exists in the schema now; nothing in this spec's endpoints sets it yet |
+| `source` | enum(`web`, `shortcut`) | not null, default `web` | `shortcut` is set by `POST /api/transactions/quick` |
 | `createdAt` / `updatedAt` | timestamp | not null, default now |  |
 
 Indexes: `date`, `categoryId`, `paymentMethodId` (already decided).
@@ -44,21 +44,9 @@ All routes require an authenticated dashboard session.
 
 Scoped to a month by default — with years of history, an unscoped "give me everything" query is the wrong default.
 
-Query params: `month` (required, `YYYY-MM`), `categoryId`, `paymentMethodId`, `flow`, `isFixed`, `search` (matches `description`, case-insensitive), all optional filters on top of the month scope.
+Query params: `month` (required, `YYYY-MM`), `categoryId`, `paymentMethodId`, `flow` (`income`, `expense`, `invest`), `isFixed`, `search` (matches `description`, case-insensitive), `page` (default `1`), `limit` (default `50`, max `1000`), `sortBy` (`date`, `amount`, `description`, default `date`), `sortDir` (`asc`, `desc`, default `desc`).
 
-```json
-GET /api/transactions?month=2026-09&categoryId=3
-
-200 OK
-[
-  {
-    "id": 101, "date": "2026-09-14", "description": "Instamart",
-    "amount": "444.00", "flow": "expense", "isFixed": false,
-    "categoryId": 3, "paymentMethodId": 5, "recurringTemplateId": null,
-    "note": null, "source": "web"
-  }
-]
-```
+Returns `{ data: TransactionItem[], pagination: { page, limit, total, totalPages } }`.
 
 ### 4.2 `GET /api/transactions/months`
 
@@ -168,7 +156,7 @@ Ties directly into this module: logging a template's occurrence for the current 
 | `date` | required, valid date |
 | `description` | required, non-empty after trim |
 | `amount` | required, numeric, `> 0` |
-| `flow` | required, one of `income`/`expense` |
+| `flow` | required, one of `income`/`expense`/`invest` |
 | `isFixed` | required, boolean |
 | `categoryId` | optional; if present, must reference an existing category |
 | `paymentMethodId` | optional; if present, must reference an existing payment method |
@@ -184,7 +172,56 @@ Ties directly into this module: logging a template's occurrence for the current 
 | `month` query param missing on `GET /api/transactions` | `400 Bad Request` — scope is mandatory, no accidental full-table fetch |
 | Deleted transaction that was the source of a `recurringTemplateId` link | No cascade concern — deleting a transaction never touches the template it came from |
 
-## 8. Explicitly Deferred
+## 8. Shortcuts Endpoint (Live)
 
-- Apple Shortcuts-facing create endpoint (bearer-token auth, `source: "shortcut"`) — separate spec later
-- All UI/UX
+`POST /api/transactions/quick` is live with bearer-token auth, IP/token rate limiting, name-based category/method resolution, and `source: "shortcut"`. Separate detailed spec remains tracked outside this document.
+
+## 9. Entry Mode & Batch Sync (Approved Discovery Slice)
+
+Purpose: high-speed monthly data entry (15–50 rows in one sitting) without visual clutter, loading spinners, or per-row DB round-trips.
+
+### 9.1 UX Scope
+- Per-month **Entry Mode** toggle on `/transactions` (URL-reflectable via `?mode=entry`).
+- In Entry Mode, show only `QuickEntryBar` and ledger table. Hide monthly summary strip, expense breakdown, and recurring bills rail.
+- On entering Entry Mode for a month, load that month's existing DB rows once (`GET /api/transactions?month=YYYY-MM&limit=1000`) with no per-entry refetch of table, summary, or breakdown.
+- No loading spinners or skeleton flashes when adding, editing, or deleting draft entries.
+
+### 9.2 Local Draft Buffer
+- Browser `localStorage` draft buffer scoped by month (`YYYY-MM`).
+- Each draft row gets a client-generated `clientId` (idempotency key) and `syncStatus` (`pending` | `failed` with optional error message).
+- Draft rows render immediately alongside fetched DB rows in the ledger table with quiet `Unsynced` / `Failed` status indicator.
+- Draft rows survive accidental page reload.
+- Edits and deletes on **unsynced (draft)** rows mutate local state and `localStorage` only (0 DB calls).
+- Edits and deletes on **already-committed DB** rows continue using `PATCH /api/transactions/:id` and `DELETE /api/transactions/:id`.
+
+### 9.3 Sync Contract & Triggers
+- Endpoint: `POST /api/transactions/batch` (session-authenticated).
+  - Accepts array of draft transactions (each validated by shared Zod schema + `clientId`).
+  - Performs set-based FK validation for distinct `categoryId` / `paymentMethodId` values in request.
+  - Inserts valid batch in one atomic multi-row `INSERT ... ON CONFLICT (client_id) DO NOTHING RETURNING *` (compatible with `neon-http` driver); deduplicated rows are fetched via one follow-up `SELECT` so retries return committed rows with `deduplicated: true`.
+  - Returns created rows mapped to `clientId`, plus row-level errors for invalid rows so failed rows stay in local buffer.
+- Manual trigger: `Sync (N)` button flushes pending drafts immediately.
+- Optional automatic trigger: client-side **5-minute timer** (`setInterval`, default toggleable) that flushes pending drafts only while tab is open and browser is online. Not a server cron job (server cannot access browser `localStorage`; preserves single-service v1 constraint).
+
+### 9.4 Leave & Refresh Guards
+- **Exit Entry Mode guard:** When user toggles out of Entry Mode (or switches month) while unsynced drafts exist, open a confirmation dialog with three actions:
+  - **Sync and exit**: run batch sync; exit only if all pending rows succeed (keep user in Entry Mode with error notice if any fail).
+  - **Discard drafts**: clear pending drafts for that month from memory and `localStorage`, then exit.
+  - **Stay in Entry Mode**: close dialog and keep working.
+- **Tab close / reload guard:** Register `beforeunload` warning when unsynced drafts exist.
+
+### 9.5 Error & Edge Cases
+- **401 session expired during manual or auto-sync:** Keep all pending drafts intact in `localStorage`; display non-destructive re-login prompt.
+- **Offline / network error:** Keep all pending drafts intact; retry on next manual click or 5-minute tick when online.
+- **FK deleted/deactivated in another tab:** Return row-level error from batch endpoint; keep failed row in draft buffer for correction.
+- **Cross-tab staleness:** Single-user assumption; unsynced drafts do not appear in `/cards` cycle spend, summary, or breakdown until synced.
+- **Rows logged to a different month:** Either route draft into target month's local buffer with quiet indicator or prompt user; exact behavior finalized at Architecture Gate.
+
+### 9.6 Explicit Non-Goals
+- No server-side cron job, background queue, or separate worker service.
+- No multi-device CRDT / offline conflict resolution across phone and desktop.
+- No offline mutation queue for already-committed DB rows.
+- No changes to Apple Shortcuts capture (`POST /api/transactions/quick`).
+
+### 9.7 Success Metric
+Entering 20 rows in Entry Mode takes 1 initial `GET` + 1 `POST /api/transactions/batch` (2 DB calls total vs 80 today), zero row-level loading UI, and zero lost or duplicated rows across reload, retry, or session expiry.

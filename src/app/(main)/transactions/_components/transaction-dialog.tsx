@@ -9,8 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { getTodayIST } from "@/lib/dates";
-import type { TransactionItem } from "@/types/transactions";
+import { getTodayIST, isValidCalendarDate } from "@/lib/dates";
+import type { DraftTransaction, TransactionItem } from "@/types/transactions";
 
 interface CategoryMeta {
   id: number;
@@ -29,9 +29,21 @@ interface TransactionDialogProps {
   isOpen: boolean;
   onClose: () => void;
   transaction: TransactionItem | null;
+  draft?: DraftTransaction | null;
   categories: CategoryMeta[];
   paymentMethods: PaymentMethodMeta[];
-  onSuccess: () => void;
+  onSuccess: (updated?: TransactionItem) => void;
+  onSaveDraft?: (updated: DraftTransaction) => void;
+  onCreateDraft?: (input: {
+    date: string;
+    description: string;
+    amount: string;
+    flow: "income" | "expense" | "invest";
+    isFixed: boolean;
+    categoryId: number | null;
+    paymentMethodId: number | null;
+    note: string | null;
+  }) => void;
 }
 
 const FLOW_OPTIONS: Array<{
@@ -47,11 +59,14 @@ export default function TransactionDialog({
   isOpen,
   onClose,
   transaction,
+  draft = null,
   categories,
   paymentMethods,
   onSuccess,
+  onSaveDraft,
+  onCreateDraft,
 }: TransactionDialogProps) {
-  const isEdit = Boolean(transaction);
+  const isEdit = Boolean(transaction || draft);
 
   const [date, setDate] = useState(() => getTodayIST());
   const [description, setDescription] = useState("");
@@ -67,15 +82,16 @@ export default function TransactionDialog({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (transaction) {
-      setDate(transaction.date);
-      setDescription(transaction.description);
-      setAmount(transaction.amount);
-      setFlow(transaction.flow);
-      setIsFixed(transaction.isFixed);
-      setCategoryId(transaction.categoryId);
-      setPaymentMethodId(transaction.paymentMethodId);
-      setNote(transaction.note || "");
+    const source = draft ?? transaction;
+    if (source) {
+      setDate(source.date);
+      setDescription(source.description);
+      setAmount(source.amount);
+      setFlow(source.flow);
+      setIsFixed(source.isFixed);
+      setCategoryId(source.categoryId);
+      setPaymentMethodId(source.paymentMethodId);
+      setNote(source.note || "");
     } else {
       setDate(getTodayIST());
       setDescription("");
@@ -87,7 +103,7 @@ export default function TransactionDialog({
       setNote("");
     }
     setErrorMessage(null);
-  }, [isOpen, transaction]);
+  }, [isOpen, transaction, draft]);
 
   const handleCategoryChange = (newCatId: number | null) => {
     setCategoryId(newCatId);
@@ -114,23 +130,48 @@ export default function TransactionDialog({
       return;
     }
 
+    if (!isValidCalendarDate(date)) {
+      setErrorMessage("Enter a valid calendar date.");
+      return;
+    }
+
+    const normalized = {
+      date,
+      description: description.trim(),
+      amount: numAmount.toFixed(2),
+      flow,
+      isFixed: flow === "expense" ? isFixed : false,
+      categoryId: categoryId || null,
+      paymentMethodId: paymentMethodId || null,
+      note: note.trim() || null,
+    };
+
+    if (draft && onSaveDraft) {
+      onSaveDraft({
+        ...draft,
+        ...normalized,
+        syncStatus: "pending",
+        syncError: null,
+        updatedAt: new Date().toISOString(),
+      });
+      onClose();
+      return;
+    }
+
+    if (!transaction && onCreateDraft) {
+      onCreateDraft(normalized);
+      onClose();
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const payload = {
-        date,
-        description: description.trim(),
-        amount: numAmount.toFixed(2),
-        flow,
-        isFixed: flow === "expense" ? isFixed : false,
-        categoryId: categoryId || null,
-        paymentMethodId: paymentMethodId || null,
-        note: note.trim() || null,
-      };
+      const payload = normalized;
 
-      const url = isEdit
-        ? `/api/transactions/${transaction?.id}`
+      const url = transaction
+        ? `/api/transactions/${transaction.id}`
         : "/api/transactions";
-      const method = isEdit ? "PATCH" : "POST";
+      const method = transaction ? "PATCH" : "POST";
 
       const res = await fetch(url, {
         method,
@@ -143,7 +184,10 @@ export default function TransactionDialog({
         throw new Error(json?.error || "Could not save transaction.");
       }
 
-      onSuccess();
+      const saved = (await res.json().catch(() => undefined)) as
+        | TransactionItem
+        | undefined;
+      onSuccess(saved);
       onClose();
     } catch (err: unknown) {
       setErrorMessage(

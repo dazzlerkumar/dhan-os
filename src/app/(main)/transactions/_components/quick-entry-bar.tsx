@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { getTodayIST } from "@/lib/dates";
+import { getTodayIST, isValidCalendarDate } from "@/lib/dates";
 import { formatCurrency, formatMonthDisplay } from "@/lib/formatters";
 import { createTransactionSchema } from "@/lib/validations/transaction";
 
@@ -35,6 +35,16 @@ interface QuickEntryBarProps {
   onSaved: (savedDate: string) => void;
   onJumpToMonth: (month: string) => void;
   onOpenFullModal: () => void;
+  onAddDraft?: (input: {
+    date: string;
+    description: string;
+    amount: string;
+    flow: "income" | "expense" | "invest";
+    isFixed: boolean;
+    categoryId: number | null;
+    paymentMethodId: number | null;
+    note: string | null;
+  }) => { savedMonth: string };
 }
 
 interface SavedFeedback {
@@ -70,6 +80,7 @@ export default function QuickEntryBar({
   onSaved,
   onJumpToMonth,
   onOpenFullModal,
+  onAddDraft,
 }: QuickEntryBarProps) {
   const [date, setDate] = useState<string>(() =>
     getDefaultDateForMonth(selectedMonth),
@@ -186,6 +197,49 @@ export default function QuickEntryBar({
       } else if (issue?.path[0] === "description") {
         descriptionInputRef.current?.focus();
       }
+      return;
+    }
+
+    if (!isValidCalendarDate(date)) {
+      setErrorMessage("Enter a valid calendar date.");
+      return;
+    }
+
+    if (onAddDraft) {
+      const { savedMonth } = onAddDraft({
+        date: parsed.data.date,
+        description: parsed.data.description,
+        amount: parsed.data.amount,
+        flow: parsed.data.flow,
+        isFixed: parsed.data.flow === "expense" ? parsed.data.isFixed : false,
+        categoryId: parsed.data.categoryId ?? null,
+        paymentMethodId: parsed.data.paymentMethodId ?? null,
+        note: null,
+      });
+      const differentMonth = savedMonth !== selectedMonth;
+
+      setSavedFeedback({
+        description: parsed.data.description,
+        amount: parsed.data.amount,
+        flow: parsed.data.flow,
+        month: savedMonth,
+        differentMonth,
+      });
+      setBatchCount((prev) => prev + 1);
+      setDescription("");
+      setAmount("");
+
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+      feedbackTimerRef.current = window.setTimeout(
+        () => setSavedFeedback(null),
+        differentMonth ? 6000 : 2500,
+      );
+
+      requestAnimationFrame(() => {
+        descriptionInputRef.current?.focus();
+      });
       return;
     }
 

@@ -57,3 +57,50 @@ export interface TransactionFilters {
 export interface MonthsResponse {
   months: string[];
 }
+
+export type DraftSyncStatus = "pending" | "failed";
+
+export interface DraftTransaction {
+  clientId: string;
+  date: string;
+  description: string;
+  amount: string;
+  flow: "income" | "expense" | "invest";
+  isFixed: boolean;
+  categoryId: number | null;
+  paymentMethodId: number | null;
+  note: string | null;
+  syncStatus: DraftSyncStatus;
+  syncError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type TransactionRow =
+  | { kind: "draft"; key: string; draft: DraftTransaction }
+  | { kind: "committed"; key: string; transaction: TransactionItem };
+
+export type BatchTransactionErrorCode =
+  | "VALIDATION_ERROR"
+  | "DUPLICATE_IN_BATCH"
+  | "INVALID_CATEGORY"
+  | "INVALID_PAYMENT_METHOD"
+  | "DB_ERROR";
+
+export interface BatchCreatedItem {
+  clientId: string;
+  transaction: TransactionItem;
+  deduplicated: boolean;
+}
+
+export interface BatchTransactionError {
+  clientId: string;
+  code: BatchTransactionErrorCode;
+  message: string;
+  field?: string;
+}
+
+export interface BatchTransactionsResponse {
+  created: BatchCreatedItem[];
+  errors: BatchTransactionError[];
+}

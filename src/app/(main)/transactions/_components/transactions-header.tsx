@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Loader2, Plus } from "lucide-react";
+import { Download, Loader2, PenLine, Plus } from "lucide-react";
 import MonthSelector from "./month-selector";
 
 interface TransactionsHeaderProps {
@@ -9,6 +9,8 @@ interface TransactionsHeaderProps {
   onOpenAddModal: () => void;
   onExport: () => void;
   isExporting?: boolean;
+  isEntryMode: boolean;
+  onToggleEntryMode: () => void;
 }
 
 export default function TransactionsHeader({
@@ -17,6 +19,8 @@ export default function TransactionsHeader({
   onOpenAddModal,
   onExport,
   isExporting = false,
+  isEntryMode,
+  onToggleEntryMode,
 }: TransactionsHeaderProps) {
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -37,23 +41,44 @@ export default function TransactionsHeader({
 
         <button
           type="button"
-          onClick={onExport}
-          disabled={isExporting}
-          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+          aria-pressed={isEntryMode}
+          onClick={onToggleEntryMode}
+          className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-medium shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
+            isEntryMode
+              ? "border-primary/40 bg-primary/12 text-foreground"
+              : "border-border/80 bg-card text-foreground hover:bg-muted/60"
+          }`}
         >
-          {isExporting ? (
-            <Loader2
-              className="h-3.5 w-3.5 animate-spin text-muted-foreground"
-              aria-hidden="true"
-            />
-          ) : (
-            <Download
-              className="h-3.5 w-3.5 text-muted-foreground"
-              aria-hidden="true"
-            />
-          )}
-          <span>{isExporting ? "Exporting" : "Export CSV"}</span>
+          <PenLine
+            className={`h-3.5 w-3.5 ${
+              isEntryMode ? "text-primary" : "text-muted-foreground"
+            }`}
+            aria-hidden="true"
+          />
+          <span>Entry mode</span>
         </button>
+
+        {!isEntryMode && (
+          <button
+            type="button"
+            onClick={onExport}
+            disabled={isExporting}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+          >
+            {isExporting ? (
+              <Loader2
+                className="h-3.5 w-3.5 animate-spin text-muted-foreground"
+                aria-hidden="true"
+              />
+            ) : (
+              <Download
+                className="h-3.5 w-3.5 text-muted-foreground"
+                aria-hidden="true"
+              />
+            )}
+            <span>{isExporting ? "Exporting" : "Export CSV"}</span>
+          </button>
+        )}
 
         <button
           type="button"

@@ -1,6 +1,16 @@
 import { z } from "zod";
+import { isValidCalendarDate } from "@/lib/dates";
 
 const dateRegex = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+export const MAX_TRANSACTIONS_LIMIT = 1000;
+export const MAX_BATCH_SIZE = 100;
+const MAX_TRANSACTION_AMOUNT = 9_999_999_999.99;
+
+export const clientIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{1,64}$/, "Invalid client ID");
 
 export const createTransactionSchema = z.object({
   date: z
@@ -24,6 +34,41 @@ export const createTransactionSchema = z.object({
   recurringTemplateId: z.number().int().positive().nullable().optional(),
   note: z.string().trim().nullable().optional(),
   source: z.enum(["web", "shortcut"]).default("web"),
+});
+
+export const batchTransactionItemSchema = z
+  .object({
+    clientId: clientIdSchema,
+    date: z
+      .string()
+      .refine(
+        isValidCalendarDate,
+        "Date must be a valid calendar date in YYYY-MM-DD format",
+      ),
+    description: z.string().trim().min(1, "Description is required"),
+    amount: z
+      .union([z.number(), z.string()])
+      .refine(
+        (val) => {
+          if (typeof val === "string" && val.trim().length === 0) {
+            return false;
+          }
+          const n = Number(val);
+          return Number.isFinite(n) && n > 0 && n <= MAX_TRANSACTION_AMOUNT;
+        },
+        { message: "amount must be greater than 0 and at most 9999999999.99" },
+      )
+      .transform((val) => Number(val).toFixed(2)),
+    flow: z.enum(["income", "expense", "invest"]).default("expense"),
+    isFixed: z.boolean().default(false),
+    categoryId: z.number().int().positive().nullable().optional(),
+    paymentMethodId: z.number().int().positive().nullable().optional(),
+    note: z.string().trim().nullable().optional(),
+  })
+  .strict();
+
+export const batchCreateTransactionsSchema = z.object({
+  items: z.array(z.unknown()).min(1).max(MAX_BATCH_SIZE),
 });
 
 export const updateTransactionSchema = z.object({
@@ -91,6 +136,9 @@ export function parseMonthRange(
 }
 
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
+export type BatchTransactionItemInput = z.infer<
+  typeof batchTransactionItemSchema
+>;
 export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;
 export type LogRecurringTemplateInput = z.infer<
   typeof logRecurringTemplateSchema
