@@ -43,6 +43,7 @@ export async function GET() {
         id: salaryPartitions.id,
         name: salaryPartitions.name,
         amount: salaryPartitions.amount,
+        kind: salaryPartitions.kind,
         isExpensePartition: salaryPartitions.isExpensePartition,
         color: salaryPartitions.color,
         sortOrder: salaryPartitions.sortOrder,
@@ -193,6 +194,7 @@ export async function POST(request: Request) {
     .values({
       name: data.name,
       amount: data.amount,
+      kind: data.isExpensePartition ? "expense" : (data.kind ?? "expense"),
       isExpensePartition: data.isExpensePartition,
       color: data.color ?? null,
       sortOrder,
@@ -202,6 +204,7 @@ export async function POST(request: Request) {
       id: salaryPartitions.id,
       name: salaryPartitions.name,
       amount: salaryPartitions.amount,
+      kind: salaryPartitions.kind,
       isExpensePartition: salaryPartitions.isExpensePartition,
       color: salaryPartitions.color,
       sortOrder: salaryPartitions.sortOrder,

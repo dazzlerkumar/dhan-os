@@ -14,6 +14,13 @@ const nonNegativeMoney = z
   )
   .transform((val) => Number(val).toFixed(2));
 
+export const salaryPartitionKindSchema = z.enum([
+  "expense",
+  "emi",
+  "invest",
+  "savings",
+]);
+
 export const updateSalarySettingsSchema = z.object({
   monthlySalary: nonNegativeMoney,
 });
@@ -21,6 +28,7 @@ export const updateSalarySettingsSchema = z.object({
 export const createSalaryPartitionSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(80),
   amount: nonNegativeMoney,
+  kind: salaryPartitionKindSchema.optional(),
   isExpensePartition: z.boolean().default(false),
   color: z.string().trim().nullable().optional(),
   sortOrder: z.number().int().min(0).optional(),
@@ -29,6 +37,7 @@ export const createSalaryPartitionSchema = z.object({
 export const updateSalaryPartitionSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(80).optional(),
   amount: nonNegativeMoney.optional(),
+  kind: salaryPartitionKindSchema.optional(),
   isExpensePartition: z.boolean().optional(),
   color: z.string().trim().nullable().optional(),
   sortOrder: z.number().int().min(0).optional(),

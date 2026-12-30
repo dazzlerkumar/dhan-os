@@ -80,11 +80,16 @@ export interface NetWorthSummary {
   liabilitiesTotal: string;
   netWorth: string;
   totalMonthlySip: string;
+  autoSipAmount: string;
+  sipSourceMismatch: string | null;
   currentSalary: string;
   previousSalary: string | null;
   latestSalaryEffectiveFrom: string | null;
   salarySource: "salary_history" | "settings" | "none";
   salaryPartitionsTotal: string;
+  investPartitionsTotal: string;
+  savingsPartitionsTotal: string;
+  unallocatedSalary: string;
   salaryAccountLeftover: string;
   expectedMonthlyAddition: string;
   holdingsCount: number;

@@ -15,10 +15,25 @@ import { computeShortMonthLabel } from "@/lib/net-worth";
 import { cn } from "@/lib/utils";
 import type {
   SalaryPartitionItem,
+  SalaryPartitionKind,
   SalarySettingsResponse,
 } from "@/types/transactions";
 
 const DEFAULT_COLORS = ["#713CE9", "#10B981", "#E9713C", "#0EA5E9", "#F59E0B"];
+
+const KIND_LABELS: Record<SalaryPartitionKind, string> = {
+  expense: "Expense",
+  emi: "EMI / Debt",
+  invest: "Invest / SIP",
+  savings: "Savings",
+};
+
+const KIND_OPTIONS: SalaryPartitionKind[] = [
+  "expense",
+  "emi",
+  "invest",
+  "savings",
+];
 
 export default function SalaryPartitionsManager() {
   const [monthlySalary, setMonthlySalary] = useState("0");
@@ -37,6 +52,7 @@ export default function SalaryPartitionsManager() {
 
   const [newName, setNewName] = useState("");
   const [newAmount, setNewAmount] = useState("");
+  const [newKind, setNewKind] = useState<SalaryPartitionKind>("expense");
   const [newIsExpense, setNewIsExpense] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [mutatingId, setMutatingId] = useState<number | null>(null);
@@ -144,6 +160,7 @@ export default function SalaryPartitionsManager() {
         body: JSON.stringify({
           name: trimmed,
           amount: amt,
+          kind: newIsExpense ? "expense" : newKind,
           isExpensePartition: newIsExpense,
           color: DEFAULT_COLORS[partitions.length % DEFAULT_COLORS.length],
         }),
@@ -163,6 +180,7 @@ export default function SalaryPartitionsManager() {
       });
       setNewName("");
       setNewAmount("");
+      setNewKind("expense");
       setNewIsExpense(false);
     } catch (err: unknown) {
       setError(
@@ -176,7 +194,10 @@ export default function SalaryPartitionsManager() {
   const handleUpdatePartition = async (
     id: number,
     patch: Partial<
-      Pick<SalaryPartitionItem, "name" | "amount" | "isExpensePartition">
+      Pick<
+        SalaryPartitionItem,
+        "name" | "amount" | "kind" | "isExpensePartition"
+      >
     >,
   ) => {
     if (mutatingId !== null) return;
@@ -417,6 +438,27 @@ export default function SalaryPartitionsManager() {
                       )}
                     </div>
 
+                    <select
+                      aria-label={`Category for ${partition.name}`}
+                      disabled={
+                        mutatingId === partition.id ||
+                        partition.isExpensePartition
+                      }
+                      value={partition.kind}
+                      onChange={(e) =>
+                        handleUpdatePartition(partition.id, {
+                          kind: e.target.value as SalaryPartitionKind,
+                        })
+                      }
+                      className="h-11 rounded-lg border border-border/80 bg-background px-2 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-60 sm:h-7"
+                    >
+                      {KIND_OPTIONS.map((k) => (
+                        <option key={k} value={k}>
+                          {KIND_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+
                     {!partition.isExpensePartition && (
                       <button
                         type="button"
@@ -476,6 +518,19 @@ export default function SalaryPartitionsManager() {
               className="h-9 w-full rounded-xl border border-input bg-background pl-7 pr-3 text-right text-xs font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             />
           </div>
+          <select
+            aria-label="Partition type"
+            value={newIsExpense ? "expense" : newKind}
+            disabled={newIsExpense}
+            onChange={(e) => setNewKind(e.target.value as SalaryPartitionKind)}
+            className="h-11 rounded-xl border border-input bg-background px-2.5 text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-60 sm:h-9"
+          >
+            {KIND_OPTIONS.map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
             <input
               type="checkbox"

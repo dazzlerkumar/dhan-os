@@ -42,10 +42,13 @@ export interface TransactionSummary {
   remaining: string;
 }
 
+export type SalaryPartitionKind = "expense" | "emi" | "invest" | "savings";
+
 export interface SalaryPartitionItem {
   id: number;
   name: string;
   amount: string;
+  kind: SalaryPartitionKind;
   isExpensePartition: boolean;
   color: string | null;
   sortOrder: number;

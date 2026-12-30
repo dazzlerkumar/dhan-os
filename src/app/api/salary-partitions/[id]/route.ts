@@ -62,17 +62,23 @@ export async function PATCH(request: Request, context: RouteContext) {
       .where(eq(salaryPartitions.isExpensePartition, true));
   }
 
+  const updateSet = {
+    ...parsed.data,
+    ...(parsed.data.isExpensePartition === true
+      ? { kind: "expense" as const }
+      : {}),
+    updatedAt: new Date(),
+  };
+
   const [updated] = await db
     .update(salaryPartitions)
-    .set({
-      ...parsed.data,
-      updatedAt: new Date(),
-    })
+    .set(updateSet)
     .where(eq(salaryPartitions.id, partitionId))
     .returning({
       id: salaryPartitions.id,
       name: salaryPartitions.name,
       amount: salaryPartitions.amount,
+      kind: salaryPartitions.kind,
       isExpensePartition: salaryPartitions.isExpensePartition,
       color: salaryPartitions.color,
       sortOrder: salaryPartitions.sortOrder,

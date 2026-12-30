@@ -17,6 +17,7 @@ import {
   computeAllocationPct,
   computeCagrPct,
   computeDiffPct,
+  computeMonthlySavingsBaseline,
   enrichSnapshots,
   getCurrentMonthIST,
   getMonthDelta,
@@ -51,7 +52,7 @@ export async function GET() {
     flowAgg,
     salaryHistoryLatest,
     salarySettingsRow,
-    partitionAgg,
+    partitionRows,
   ] = await Promise.all([
     db
       .select({
@@ -99,7 +100,9 @@ export async function GET() {
       .limit(1),
     db
       .select({
-        total: sql<string>`COALESCE(SUM(${salaryPartitions.amount}), 0)::text`,
+        amount: salaryPartitions.amount,
+        kind: salaryPartitions.kind,
+        active: salaryPartitions.active,
       })
       .from(salaryPartitions)
       .where(eq(salaryPartitions.active, true)),
@@ -146,19 +149,7 @@ export async function GET() {
   const currentSalary = sumDecimalStrings([
     latestSalary?.monthlySalary ?? fallbackSalary,
   ]);
-  const salaryPartitionsTotal = sumDecimalStrings([
-    partitionAgg[0]?.total ?? "0",
-  ]);
   const hasSalaryConfigured = salarySource !== "none";
-  const salaryAccountLeftover = hasSalaryConfigured
-    ? subtractDecimalStrings(
-        subtractDecimalStrings(currentSalary, salaryPartitionsTotal),
-        totalMonthlySip,
-      )
-    : "0.00";
-  const expectedMonthlyAddition = hasSalaryConfigured
-    ? sumDecimalStrings([totalMonthlySip, salaryAccountLeftover])
-    : totalMonthlySip;
 
   let currentMonthAdditionsTotal = "0.00";
   let currentMonthAdditionsCount = 0;
@@ -174,10 +165,14 @@ export async function GET() {
     }
   }
 
-  const netMonthlyFlow = subtractDecimalStrings(
-    sumDecimalStrings([expectedMonthlyAddition, currentMonthAdditionsTotal]),
-    currentMonthWithdrawalsTotal,
-  );
+  const flowBaseline = computeMonthlySavingsBaseline({
+    currentSalary,
+    hasSalaryConfigured,
+    partitions: partitionRows,
+    holdingsMonthlySip: totalMonthlySip,
+    monthAdditions: currentMonthAdditionsTotal,
+    monthWithdrawals: currentMonthWithdrawalsTotal,
+  });
 
   const allocations = ASSET_CLASS_ORDER.map((assetClass) => ({
     assetClass,
@@ -222,13 +217,18 @@ export async function GET() {
     liabilitiesTotal,
     netWorth,
     totalMonthlySip,
+    autoSipAmount: flowBaseline.autoSipAmount,
+    sipSourceMismatch: flowBaseline.sipSourceMismatch,
     currentSalary,
     previousSalary: prevSalary?.monthlySalary ?? null,
     latestSalaryEffectiveFrom: latestSalary?.effectiveFrom ?? null,
     salarySource,
-    salaryPartitionsTotal,
-    salaryAccountLeftover,
-    expectedMonthlyAddition,
+    salaryPartitionsTotal: flowBaseline.salaryPartitionsTotal,
+    investPartitionsTotal: flowBaseline.investPartitionsTotal,
+    savingsPartitionsTotal: flowBaseline.savingsPartitionsTotal,
+    unallocatedSalary: flowBaseline.unallocatedSalary,
+    salaryAccountLeftover: flowBaseline.salaryAccountLeftover,
+    expectedMonthlyAddition: flowBaseline.expectedMonthlyAddition,
     holdingsCount,
     staleHoldingsCount,
     liabilitiesCount,
@@ -236,7 +236,7 @@ export async function GET() {
     currentMonthAdditionsCount,
     currentMonthWithdrawalsTotal,
     currentMonthWithdrawalsCount,
-    netMonthlyFlow,
+    netMonthlyFlow: flowBaseline.netMonthlyFlow,
     allocations,
     latestSnapshot,
     cagrPct,

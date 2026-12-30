@@ -1,5 +1,6 @@
 import { getTodayIST } from "@/lib/dates";
 import type { AssetClass } from "@/types/net-worth";
+import type { SalaryPartitionKind } from "@/types/transactions";
 
 export const ASSET_CLASS_ORDER: AssetClass[] = [
   "savings",
@@ -304,4 +305,74 @@ export function enrichSalaryHistory<
   });
 
   return enrichedAsc.reverse();
+}
+
+export function computeMonthlySavingsBaseline(input: {
+  currentSalary: string;
+  hasSalaryConfigured: boolean;
+  partitions: Array<{
+    amount: string;
+    kind: SalaryPartitionKind;
+    active: boolean;
+  }>;
+  holdingsMonthlySip: string;
+  monthAdditions: string;
+  monthWithdrawals: string;
+}) {
+  let expensePaise = BigInt(0);
+  let emiPaise = BigInt(0);
+  let investPaise = BigInt(0);
+  let savingsPaise = BigInt(0);
+
+  for (const row of input.partitions) {
+    if (!row.active) continue;
+    const paise = parseDecimalToPaise(row.amount);
+    if (row.kind === "expense") expensePaise += paise;
+    else if (row.kind === "emi") emiPaise += paise;
+    else if (row.kind === "invest") investPaise += paise;
+    else savingsPaise += paise;
+  }
+
+  const partitionsTotalPaise =
+    expensePaise + emiPaise + investPaise + savingsPaise;
+  const salaryPaise = parseDecimalToPaise(input.currentSalary);
+  const holdingsSipPaise = parseDecimalToPaise(input.holdingsMonthlySip);
+  const additionsPaise = parseDecimalToPaise(input.monthAdditions);
+  const withdrawalsPaise = parseDecimalToPaise(input.monthWithdrawals);
+
+  const hasInvestPartition = investPaise > BigInt(0);
+  const autoSipPaise = hasInvestPartition ? investPaise : holdingsSipPaise;
+  const sipSourceMismatch =
+    hasInvestPartition && holdingsSipPaise !== investPaise
+      ? formatPaiseToDecimal(holdingsSipPaise - investPaise)
+      : null;
+
+  const unallocatedPaise = input.hasSalaryConfigured
+    ? salaryPaise - partitionsTotalPaise
+    : BigInt(0);
+
+  const salaryAccountLeftoverPaise = input.hasSalaryConfigured
+    ? hasInvestPartition
+      ? savingsPaise + unallocatedPaise
+      : savingsPaise + unallocatedPaise - holdingsSipPaise
+    : savingsPaise;
+
+  const expectedMonthlyAdditionPaise =
+    autoSipPaise + salaryAccountLeftoverPaise;
+  const netMonthlyFlowPaise =
+    expectedMonthlyAdditionPaise + additionsPaise - withdrawalsPaise;
+
+  return {
+    salaryPartitionsTotal: formatPaiseToDecimal(partitionsTotalPaise),
+    expensePartitionsTotal: formatPaiseToDecimal(expensePaise),
+    emiPartitionsTotal: formatPaiseToDecimal(emiPaise),
+    investPartitionsTotal: formatPaiseToDecimal(investPaise),
+    savingsPartitionsTotal: formatPaiseToDecimal(savingsPaise),
+    unallocatedSalary: formatPaiseToDecimal(unallocatedPaise),
+    autoSipAmount: formatPaiseToDecimal(autoSipPaise),
+    sipSourceMismatch,
+    salaryAccountLeftover: formatPaiseToDecimal(salaryAccountLeftoverPaise),
+    expectedMonthlyAddition: formatPaiseToDecimal(expectedMonthlyAdditionPaise),
+    netMonthlyFlow: formatPaiseToDecimal(netMonthlyFlowPaise),
+  };
 }

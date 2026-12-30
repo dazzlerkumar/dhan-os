@@ -42,6 +42,12 @@ export const netWorthFlowDirectionEnum = pgEnum("net_worth_flow_direction", [
   "addition",
   "withdrawal",
 ]);
+export const salaryPartitionKindEnum = pgEnum("salary_partition_kind", [
+  "expense",
+  "emi",
+  "invest",
+  "savings",
+]);
 export const txSourceEnum = pgEnum("tx_source", ["web", "shortcut"]);
 
 // ────────────────────────────────────────────────────────────
@@ -457,6 +463,7 @@ export const salaryPartitions = pgTable("salary_partitions", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  kind: salaryPartitionKindEnum("kind").notNull().default("expense"),
   isExpensePartition: boolean("is_expense_partition").notNull().default(false),
   color: text("color"),
   sortOrder: integer("sort_order").notNull().default(0),

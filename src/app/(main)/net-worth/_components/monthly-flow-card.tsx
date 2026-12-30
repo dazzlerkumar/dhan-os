@@ -70,13 +70,19 @@ export default function MonthlyFlowCard({
       <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-xl border border-border/70 bg-background/60 p-3.5">
           <p className="text-[11px] font-medium text-muted-foreground">
-            Auto SIP (Holdings)
+            {Number(summary.investPartitionsTotal) > 0
+              ? "Auto SIP / Invest"
+              : "Auto SIP (Holdings)"}
           </p>
           <p className="mt-1 font-mono text-lg font-semibold text-foreground tabular-nums">
-            {money(summary.totalMonthlySip, hideAmounts)}
+            {money(summary.autoSipAmount, hideAmounts)}
           </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            Sum of active monthly SIPs
+            {summary.sipSourceMismatch && !hideAmounts
+              ? `Holdings SIP differs by ${formatCurrency(summary.sipSourceMismatch, { showDecimals: false })}`
+              : Number(summary.investPartitionsTotal) > 0
+                ? "From Invest / SIP partition"
+                : "Sum of active monthly SIPs"}
           </p>
         </div>
 
@@ -102,9 +108,13 @@ export default function MonthlyFlowCard({
           <p className="mt-1 text-[11px] text-muted-foreground">
             {!hasSalary
               ? "Add salary below to calculate"
-              : hideAmounts
-                ? "Salary − Partitions − SIP"
-                : `${money(summary.currentSalary, false)} − ${money(summary.salaryPartitionsTotal, false)} − SIP`}
+              : Number(summary.savingsPartitionsTotal) > 0
+                ? hideAmounts
+                  ? "Savings partition + unallocated"
+                  : `${money(summary.savingsPartitionsTotal, false)} savings + ${money(summary.unallocatedSalary, false)} unalloc.`
+                : hideAmounts
+                  ? "Salary − Partitions − SIP"
+                  : `${money(summary.currentSalary, false)} − ${money(summary.salaryPartitionsTotal, false)} − SIP`}
           </p>
         </div>
 
