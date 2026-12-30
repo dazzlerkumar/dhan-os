@@ -1,8 +1,10 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/formatters";
 import { computeShortMonthLabel } from "@/lib/net-worth";
+import { cn } from "@/lib/utils";
 import type { NetWorthFlowDirection, NetWorthSummary } from "@/types/net-worth";
 
 interface MonthlyFlowCardProps {
@@ -26,7 +28,7 @@ export default function MonthlyFlowCard({
 }: MonthlyFlowCardProps) {
   if (isLoading || !summary) {
     return (
-      <div className="h-44 animate-pulse rounded-2xl border border-border/70 bg-card" />
+      <div className="h-36 animate-pulse rounded-3xl border border-border/70 bg-card" />
     );
   }
 
@@ -35,67 +37,82 @@ export default function MonthlyFlowCard({
   const netNum = Number(summary.netMonthlyFlow);
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-muted/30 px-4 py-3">
+    <section
+      aria-label="Monthly savings flow"
+      className="animate-nw-rise overflow-hidden rounded-3xl border border-border/80 bg-card shadow-2xs"
+      style={{ animationDelay: "110ms" }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-3.5 sm:px-6">
         <div>
-          <h2 className="text-base font-semibold tracking-tight text-foreground">
-            Monthly Savings Flow ({computeShortMonthLabel(summary.currentMonth)}
-            )
+          <h2 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
+            Monthly Flow · {computeShortMonthLabel(summary.currentMonth)}
           </h2>
           <p className="text-xs text-muted-foreground">
-            Auto baseline from salary, partitions, and active SIPs — only log
-            extra additions or withdrawals
+            Baseline from salary, partitions, and SIPs — log only extras or
+            withdrawals
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => onLogFlow("addition")}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-8"
+            className="min-h-10 sm:min-h-8"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Log Addition</span>
-          </button>
-          <button
-            type="button"
+            Addition
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => onLogFlow("withdrawal")}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-8"
+            className="min-h-10 sm:min-h-8"
           >
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Log Withdrawal</span>
-          </button>
+            Withdrawal
+          </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="rounded-xl border border-border/70 bg-background/60 p-3.5">
+      <div className="grid grid-cols-1 divide-y divide-border/60 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+        <div className="p-4 sm:p-5">
           <p className="text-[11px] font-medium text-muted-foreground">
             {Number(summary.investPartitionsTotal) > 0
               ? "Auto SIP / Invest"
               : "Auto SIP (Holdings)"}
           </p>
-          <p className="mt-1 font-mono text-lg font-semibold text-foreground tabular-nums">
+          <p className="mt-1.5 text-lg font-semibold text-foreground tabular-nums">
             {money(summary.autoSipAmount, hideAmounts)}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {summary.sipSourceMismatch && !hideAmounts
-              ? `Holdings SIP differs by ${formatCurrency(summary.sipSourceMismatch, { showDecimals: false })}`
-              : Number(summary.investPartitionsTotal) > 0
-                ? "From Invest / SIP partition"
-                : "Sum of active monthly SIPs"}
-          </p>
+          {summary.sipSourceMismatch && !hideAmounts ? (
+            <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              Holdings differ by{" "}
+              {formatCurrency(summary.sipSourceMismatch, {
+                showDecimals: false,
+              })}
+            </p>
+          ) : (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {Number(summary.investPartitionsTotal) > 0
+                ? "From Invest partition"
+                : "Sum of active SIPs"}
+            </p>
+          )}
         </div>
 
-        <div className="rounded-xl border border-border/70 bg-background/60 p-3.5">
+        <div className="p-4 sm:p-5">
           <p className="text-[11px] font-medium text-muted-foreground">
-            Stays in Salary Acc
+            Salary Leftover
           </p>
           <p
-            className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
+            className={cn(
+              "mt-1.5 text-lg font-semibold tabular-nums",
               hasSalary && leftoverNum < 0
                 ? "text-destructive"
-                : "text-foreground"
-            }`}
+                : "text-foreground",
+            )}
           >
             {!hasSalary
               ? "—"
@@ -105,40 +122,37 @@ export default function MonthlyFlowCard({
                     showDecimals: false,
                   })}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
             {!hasSalary
-              ? "Add salary below to calculate"
-              : Number(summary.savingsPartitionsTotal) > 0
-                ? hideAmounts
-                  ? "Savings partition + unallocated"
-                  : `${money(summary.savingsPartitionsTotal, false)} savings + ${money(summary.unallocatedSalary, false)} unalloc.`
-                : hideAmounts
-                  ? "Salary − Partitions − SIP"
+              ? "Add salary in Salary tab"
+              : hideAmounts
+                ? "Savings + unallocated"
+                : Number(summary.savingsPartitionsTotal) > 0
+                  ? `${money(summary.savingsPartitionsTotal, false)} sav + ${money(summary.unallocatedSalary, false)} free`
                   : `${money(summary.currentSalary, false)} − ${money(summary.salaryPartitionsTotal, false)} − SIP`}
           </p>
         </div>
 
-        <div className="rounded-xl border border-border/70 bg-background/60 p-3.5">
+        <div className="p-4 sm:p-5">
           <div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
             <ArrowDownLeft
-              className="h-3 w-3 text-emerald-700 dark:text-emerald-400"
+              className="h-3 w-3 text-emerald-600 dark:text-emerald-400"
               aria-hidden="true"
             />
             <span>Extra Additions</span>
           </div>
-          <p className="mt-1 font-mono text-lg font-semibold text-foreground tabular-nums">
+          <p className="mt-1.5 text-lg font-semibold text-foreground tabular-nums">
             {hideAmounts
               ? MASK
               : `+${formatCurrency(summary.currentMonthAdditionsTotal, { showDecimals: false })}`}
           </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {summary.currentMonthAdditionsCount}{" "}
-            {summary.currentMonthAdditionsCount === 1 ? "entry" : "entries"}{" "}
-            this month
+            {summary.currentMonthAdditionsCount === 1 ? "entry" : "entries"}
           </p>
         </div>
 
-        <div className="rounded-xl border border-border/70 bg-background/60 p-3.5">
+        <div className="p-4 sm:p-5">
           <div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
             <ArrowUpRight
               className="h-3 w-3 text-destructive"
@@ -146,30 +160,28 @@ export default function MonthlyFlowCard({
             />
             <span>Withdrawals</span>
           </div>
-          <p className="mt-1 font-mono text-lg font-semibold text-destructive tabular-nums">
+          <p className="mt-1.5 text-lg font-semibold text-destructive tabular-nums">
             {hideAmounts
               ? MASK
               : `-${formatCurrency(summary.currentMonthWithdrawalsTotal, { showDecimals: false })}`}
           </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {summary.currentMonthWithdrawalsCount}{" "}
-            {summary.currentMonthWithdrawalsCount === 1 ? "entry" : "entries"}{" "}
-            this month
+            {summary.currentMonthWithdrawalsCount === 1 ? "entry" : "entries"}
           </p>
         </div>
 
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-3.5">
-          <p className="text-[11px] font-medium text-muted-foreground">
+        <div className="bg-primary/6 p-4 sm:col-span-2 sm:p-5 lg:col-span-1">
+          <p className="text-[11px] font-semibold text-primary">
             Projected Net Flow
           </p>
-          <p className="mt-1 font-mono text-lg font-bold text-foreground tabular-nums">
+          <p className="mt-1.5 text-lg font-bold text-foreground tabular-nums">
             {hideAmounts
               ? MASK
               : `${netNum > 0 ? "+" : netNum < 0 ? "-" : ""}${formatCurrency(Math.abs(netNum), { showDecimals: false })}`}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Baseline {money(summary.expectedMonthlyAddition, hideAmounts)} + net
-            extras
+          <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+            Base {money(summary.expectedMonthlyAddition, hideAmounts)} + extras
           </p>
         </div>
       </div>

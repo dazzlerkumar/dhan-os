@@ -1,9 +1,21 @@
 "use client";
 
-import { ArrowUpRight, CalendarPlus, Eye, EyeOff, History } from "lucide-react";
+import { Tabs } from "@base-ui/react/tabs";
+import {
+  ArrowUpRight,
+  CalendarPlus,
+  Eye,
+  EyeOff,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import pathsConfig from "@/app/config/route-paths";
 import PageWrapper from "@/components/layout/page-wrapper";
+import { Button } from "@/components/ui/button";
 import { computeShortMonthLabel } from "@/lib/net-worth";
+import { cn } from "@/lib/utils";
 import type {
   AssetClass,
   HoldingItem,
@@ -20,6 +32,7 @@ import HoldingsSection from "./_components/holdings-section";
 import LiabilitiesSection from "./_components/liabilities-section";
 import MonthlyFlowCard from "./_components/monthly-flow-card";
 import {
+  ConfirmDialog,
   FlowDialog,
   HoldingDialog,
   LiabilityDialog,
@@ -30,6 +43,17 @@ import NetWorthMetrics from "./_components/net-worth-metrics";
 import SalaryHistorySection from "./_components/salary-history-section";
 import SnapshotsSection from "./_components/snapshots-section";
 
+type WorkspaceTab = "holdings" | "snapshots" | "flows" | "salary";
+
+interface PendingDelete {
+  url: string;
+  label: string;
+  title: string;
+  description: string;
+}
+
+const HIDE_AMOUNTS_KEY = "dhan-os:net-worth:hide-amounts";
+
 export default function NetWorthPage() {
   const [summary, setSummary] = useState<NetWorthSummary | null>(null);
   const [holdings, setHoldings] = useState<HoldingItem[]>([]);
@@ -39,7 +63,14 @@ export default function NetWorthPage() {
   const [salaryHistory, setSalaryHistory] = useState<SalaryHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isUnauthorized, setIsUnauthorized] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("holdings");
+
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
+    null,
+  );
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const [holdingDialogOpen, setHoldingDialogOpen] = useState(false);
   const [defaultAssetClass, setDefaultAssetClass] =
@@ -69,8 +100,29 @@ export default function NetWorthPage() {
     null,
   );
 
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(HIDE_AMOUNTS_KEY);
+      if (saved === "true") setHideAmounts(true);
+    } catch {}
+    if (window.location.hash === "#salary-history") {
+      setActiveTab("salary");
+    }
+  }, []);
+
+  const toggleHideAmounts = () => {
+    setHideAmounts((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(HIDE_AMOUNTS_KEY, String(next));
+      } catch {}
+      return next;
+    });
+  };
+
   const fetchAll = useCallback(async () => {
     setLoadError(null);
+    setIsUnauthorized(false);
     try {
       const [sumRes, holdRes, liabRes, snapRes, flowRes, salRes] =
         await Promise.all([
@@ -90,6 +142,7 @@ export default function NetWorthPage() {
         flowRes.status === 401 ||
         salRes.status === 401
       ) {
+        setIsUnauthorized(true);
         setLoadError("Session expired. Sign in again to view Net Worth.");
         return;
       }
@@ -139,150 +192,137 @@ export default function NetWorthPage() {
     setFlowDialogOpen(true);
   };
 
-  const runDelete = async (url: string, label: string) => {
+  const openFreeze = () => {
+    setEditingSnapshot(null);
+    setSnapshotMode("freeze");
+    setSnapshotDialogOpen(true);
+  };
+
+  const openBackfill = () => {
+    setEditingSnapshot(null);
+    setSnapshotMode("backfill");
+    setSnapshotDialogOpen(true);
+  };
+
+  const executeDelete = async () => {
+    if (!pendingDelete) return;
+    setIsDeleting(true);
     setLoadError(null);
     try {
-      const res = await fetch(url, { method: "DELETE" });
+      const res = await fetch(pendingDelete.url, { method: "DELETE" });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setLoadError(data.error || `Could not delete ${label}.`);
+        setLoadError(data.error || `Could not delete ${pendingDelete.label}.`);
         return;
       }
+      setPendingDelete(null);
       await fetchAll();
     } catch {
-      setLoadError(`Network error while deleting ${label}.`);
+      setLoadError(`Network error while deleting ${pendingDelete.label}.`);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  const handleDeleteHolding = async (item: HoldingItem) => {
-    if (
-      !window.confirm(
-        hideAmounts
-          ? "Delete this holding?"
-          : `Delete holding ${item.institution} · ${item.instrument}?`,
-      )
-    ) {
-      return;
-    }
-    await runDelete(`/api/net-worth/holdings/${item.id}`, "holding");
-  };
-
-  const handleDeleteLiability = async (item: LiabilityItem) => {
-    if (
-      !window.confirm(
-        hideAmounts
-          ? "Delete this liability?"
-          : `Delete liability ${item.institution} · ${item.label}?`,
-      )
-    ) {
-      return;
-    }
-    await runDelete(`/api/net-worth/liabilities/${item.id}`, "liability");
-  };
-
-  const handleDeleteSnapshot = async (item: NetWorthSnapshotItem) => {
-    if (
-      !window.confirm(
-        `Delete snapshot for ${computeShortMonthLabel(item.month)}?`,
-      )
-    ) {
-      return;
-    }
-    await runDelete(
-      `/api/net-worth/snapshots/${item.month.slice(0, 7)}`,
-      "snapshot",
-    );
-  };
-
-  const handleDeleteFlow = async (item: NetWorthFlowItem) => {
-    if (!window.confirm(`Delete ${item.direction} "${item.purpose}"?`)) {
-      return;
-    }
-    await runDelete(`/api/net-worth/flows/${item.id}`, item.direction);
-  };
-
-  const handleDeleteSalary = async (item: SalaryHistoryItem) => {
-    if (
-      !window.confirm(
-        `Delete salary entry for ${computeShortMonthLabel(item.effectiveFrom)}?`,
-      )
-    ) {
-      return;
-    }
-    await runDelete(`/api/net-worth/salary-history/${item.id}`, "salary entry");
-  };
+  const tabItems: Array<{
+    id: WorkspaceTab;
+    label: string;
+    count: number;
+    hasAlert?: boolean;
+  }> = [
+    {
+      id: "holdings",
+      label: "Balance Sheet",
+      count: holdings.length + liabilities.length,
+      hasAlert: (summary?.staleHoldingsCount ?? 0) > 0,
+    },
+    { id: "snapshots", label: "Snapshots", count: snapshots.length },
+    { id: "flows", label: "Cash Flow", count: flows.length },
+    { id: "salary", label: "Salary", count: salaryHistory.length },
+  ];
 
   return (
     <PageWrapper className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             Net Worth
           </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            Track balances, liabilities (excl. unpaid CC bills), salary history,
-            monthly savings flow, and frozen snapshots.
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            Balance sheet, monthly savings flow, salary history, and frozen
+            snapshots.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setHideAmounts((prev) => !prev)}
+          <Button
+            variant="outline"
+            onClick={toggleHideAmounts}
             aria-pressed={hideAmounts}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted sm:min-h-9"
+            className="min-h-11 rounded-full px-3.5 text-xs font-semibold sm:min-h-9"
           >
             {hideAmounts ? (
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
               <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{hideAmounts ? "Show Amounts" : "Hide Amounts"}</span>
-          </button>
+            <span>{hideAmounts ? "Show" : "Hide"}</span>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
             onClick={() => openLogFlow("withdrawal")}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted sm:min-h-9"
+            className="min-h-11 rounded-full px-3.5 text-xs font-semibold sm:min-h-9"
           >
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Log Flow</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingSnapshot(null);
-              setSnapshotMode("backfill");
-              setSnapshotDialogOpen(true);
-            }}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted sm:min-h-9"
-          >
-            <History className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Backfill</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditingSnapshot(null);
-              setSnapshotMode("freeze");
-              setSnapshotDialogOpen(true);
-            }}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-2xs transition-opacity hover:opacity-95 sm:min-h-9"
+          <Button
+            onClick={openFreeze}
+            className="min-h-11 rounded-full px-4 text-xs font-semibold sm:min-h-9"
           >
             <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Freeze Month</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {loadError ? (
         <div
           role="alert"
-          className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
         >
-          {loadError}
+          <span>{loadError}</span>
+          <div className="flex items-center gap-2">
+            {isUnauthorized ? (
+              <Link
+                href={pathsConfig.auth.login}
+                className="font-semibold underline underline-offset-2 hover:opacity-80"
+              >
+                Sign in
+              </Link>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={fetchAll}
+                className="border-destructive/30 bg-background/60 text-destructive hover:bg-destructive/10"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Retry
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setLoadError(null)}
+              aria-label="Dismiss error"
+              className="text-destructive hover:bg-destructive/15"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -290,6 +330,16 @@ export default function NetWorthPage() {
         summary={summary}
         isLoading={isLoading}
         hideAmounts={hideAmounts}
+        onInspectStale={() => setActiveTab("holdings")}
+      />
+
+      <GrowthChartCard
+        snapshots={snapshots}
+        summary={summary}
+        hideAmounts={hideAmounts}
+        isLoading={isLoading}
+        onFreeze={openFreeze}
+        onBackfill={openBackfill}
       />
 
       <MonthlyFlowCard
@@ -299,99 +349,190 @@ export default function NetWorthPage() {
         onLogFlow={openLogFlow}
       />
 
-      <GrowthChartCard
-        snapshots={snapshots}
-        summary={summary}
-        hideAmounts={hideAmounts}
-        isLoading={isLoading}
-      />
+      <Tabs.Root
+        value={activeTab}
+        onValueChange={(val) => {
+          if (val) setActiveTab(val as WorkspaceTab);
+        }}
+        className="space-y-5 pt-1"
+      >
+        <div className="overflow-x-auto border-b border-border/70">
+          <Tabs.List
+            aria-label="Net worth ledger sections"
+            className="inline-flex min-w-full gap-5 sm:min-w-0 sm:gap-6"
+          >
+            {tabItems.map((tab) => (
+              <Tabs.Tab
+                key={tab.id}
+                value={tab.id}
+                className={cn(
+                  "relative inline-flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap pb-3 text-sm font-medium outline-none transition-colors focus-visible:text-foreground",
+                  activeTab === tab.id
+                    ? "text-foreground after:absolute after:right-0 after:bottom-0 after:left-0 after:h-0.5 after:rounded-full after:bg-primary"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span>{tab.label}</span>
+                {tab.hasAlert ? (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                    title="Contains stale holdings"
+                  />
+                ) : null}
+                {!isLoading ? (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+                      activeTab === tab.id
+                        ? "bg-primary/14 text-primary"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                ) : null}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </div>
 
-      <SalaryHistorySection
-        entries={salaryHistory}
-        isLoading={isLoading}
-        hideAmounts={hideAmounts}
-        onAdd={() => {
-          setEditingSalary(null);
-          setSalaryDialogOpen(true);
-        }}
-        onEdit={(item) => {
-          setEditingSalary(item);
-          setSalaryDialogOpen(true);
-        }}
-        onDelete={handleDeleteSalary}
-      />
+        <Tabs.Panel value="holdings" className="animate-fade-in space-y-5">
+          <HoldingsSection
+            holdings={holdings}
+            isLoading={isLoading}
+            hideAmounts={hideAmounts}
+            onAdd={(assetClass) => {
+              setEditingHolding(null);
+              setDefaultAssetClass(assetClass);
+              setHoldingDialogOpen(true);
+            }}
+            onEdit={(item) => {
+              setEditingHolding(item);
+              setDefaultAssetClass(item.assetClass);
+              setHoldingDialogOpen(true);
+            }}
+            onDelete={(item) =>
+              setPendingDelete({
+                url: `/api/net-worth/holdings/${item.id}`,
+                label: "holding",
+                title: "Delete holding?",
+                description: hideAmounts
+                  ? "This holding will be removed permanently. Frozen snapshots stay unchanged."
+                  : `Remove ${item.institution} · ${item.instrument}? Frozen snapshots stay unchanged.`,
+              })
+            }
+          />
 
-      <HoldingsSection
-        holdings={holdings}
-        isLoading={isLoading}
-        hideAmounts={hideAmounts}
-        onAdd={(assetClass) => {
-          setEditingHolding(null);
-          setDefaultAssetClass(assetClass);
-          setHoldingDialogOpen(true);
-        }}
-        onEdit={(item) => {
-          setEditingHolding(item);
-          setDefaultAssetClass(item.assetClass);
-          setHoldingDialogOpen(true);
-        }}
-        onDelete={handleDeleteHolding}
-      />
+          <LiabilitiesSection
+            liabilities={liabilities}
+            isLoading={isLoading}
+            hideAmounts={hideAmounts}
+            onAdd={() => {
+              setEditingLiability(null);
+              setLiabilityDialogOpen(true);
+            }}
+            onEdit={(item) => {
+              setEditingLiability(item);
+              setLiabilityDialogOpen(true);
+            }}
+            onDelete={(item) =>
+              setPendingDelete({
+                url: `/api/net-worth/liabilities/${item.id}`,
+                label: "liability",
+                title: "Delete liability?",
+                description: hideAmounts
+                  ? "This liability will be removed permanently. Frozen snapshots stay unchanged."
+                  : `Remove ${item.institution} · ${item.label}? Frozen snapshots stay unchanged.`,
+              })
+            }
+          />
+        </Tabs.Panel>
 
-      <LiabilitiesSection
-        liabilities={liabilities}
-        isLoading={isLoading}
-        hideAmounts={hideAmounts}
-        onAdd={() => {
-          setEditingLiability(null);
-          setLiabilityDialogOpen(true);
-        }}
-        onEdit={(item) => {
-          setEditingLiability(item);
-          setLiabilityDialogOpen(true);
-        }}
-        onDelete={handleDeleteLiability}
-      />
+        <Tabs.Panel value="snapshots" className="animate-fade-in">
+          <SnapshotsSection
+            snapshots={snapshots}
+            isLoading={isLoading}
+            hideAmounts={hideAmounts}
+            onFreeze={openFreeze}
+            onBackfill={openBackfill}
+            onEdit={(item) => {
+              setEditingSnapshot(item);
+              setSnapshotMode("edit");
+              setSnapshotDialogOpen(true);
+            }}
+            onDelete={(item) =>
+              setPendingDelete({
+                url: `/api/net-worth/snapshots/${item.month.slice(0, 7)}`,
+                label: "snapshot",
+                title: "Delete snapshot?",
+                description: `Delete frozen snapshot for ${computeShortMonthLabel(item.month)}? Adjacent diffs will recalculate.`,
+              })
+            }
+          />
+        </Tabs.Panel>
 
-      <SnapshotsSection
-        snapshots={snapshots}
-        isLoading={isLoading}
-        hideAmounts={hideAmounts}
-        onFreeze={() => {
-          setEditingSnapshot(null);
-          setSnapshotMode("freeze");
-          setSnapshotDialogOpen(true);
-        }}
-        onBackfill={() => {
-          setEditingSnapshot(null);
-          setSnapshotMode("backfill");
-          setSnapshotDialogOpen(true);
-        }}
-        onEdit={(item) => {
-          setEditingSnapshot(item);
-          setSnapshotMode("edit");
-          setSnapshotDialogOpen(true);
-        }}
-        onDelete={handleDeleteSnapshot}
-      />
+        <Tabs.Panel value="flows" className="animate-fade-in">
+          <FlowsSection
+            flows={flows}
+            isLoading={isLoading}
+            hideAmounts={hideAmounts}
+            onAdd={openLogFlow}
+            onEdit={(item) => {
+              setEditingFlow(item);
+              setDefaultFlowDirection(item.direction);
+              setFlowDialogOpen(true);
+            }}
+            onDelete={(item) =>
+              setPendingDelete({
+                url: `/api/net-worth/flows/${item.id}`,
+                label: item.direction,
+                title: `Delete ${item.direction}?`,
+                description: hideAmounts
+                  ? `Remove this ${item.direction} entry from the log?`
+                  : `Remove ${item.direction} "${item.purpose}" from the log?`,
+              })
+            }
+          />
+        </Tabs.Panel>
 
-      <FlowsSection
-        flows={flows}
-        isLoading={isLoading}
-        hideAmounts={hideAmounts}
-        onAdd={openLogFlow}
-        onEdit={(item) => {
-          setEditingFlow(item);
-          setDefaultFlowDirection(item.direction);
-          setFlowDialogOpen(true);
-        }}
-        onDelete={handleDeleteFlow}
-      />
+        <Tabs.Panel value="salary" className="animate-fade-in">
+          <SalaryHistorySection
+            entries={salaryHistory}
+            isLoading={isLoading}
+            hideAmounts={hideAmounts}
+            onAdd={() => {
+              setEditingSalary(null);
+              setSalaryDialogOpen(true);
+            }}
+            onEdit={(item) => {
+              setEditingSalary(item);
+              setSalaryDialogOpen(true);
+            }}
+            onDelete={(item) =>
+              setPendingDelete({
+                url: `/api/net-worth/salary-history/${item.id}`,
+                label: "salary entry",
+                title: "Delete salary entry?",
+                description: `Delete salary entry effective ${computeShortMonthLabel(item.effectiveFrom)}?`,
+              })
+            }
+          />
+        </Tabs.Panel>
+      </Tabs.Root>
 
       <p className="pb-4 text-[11px] text-muted-foreground">
         Growth figures reflect inflows, withdrawals, and market moves combined.
         Analytical tracking only — not SEBI-registered investment or tax advice.
       </p>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={pendingDelete?.title ?? ""}
+        description={pendingDelete?.description ?? ""}
+        isBusy={isDeleting}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={executeDelete}
+      />
 
       <HoldingDialog
         open={holdingDialogOpen}
@@ -423,6 +564,7 @@ export default function NetWorthPage() {
         mode={snapshotMode}
         editing={editingSnapshot}
         summary={summary}
+        hideAmounts={hideAmounts}
         onSaved={fetchAll}
       />
 

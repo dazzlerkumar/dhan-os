@@ -11,6 +11,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { getTodayIST } from "@/lib/dates";
 import { formatCurrency } from "@/lib/formatters";
 import {
@@ -36,7 +43,61 @@ import type {
 } from "@/types/net-worth";
 
 const inputClass =
-  "mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-ring focus:ring-2 focus:ring-ring/20 min-h-11 sm:min-h-10";
+  "mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 min-h-11 sm:min-h-10";
+
+const selectTriggerClass =
+  "mt-1 h-11 min-h-11 rounded-lg bg-background focus-visible:ring-3 focus-visible:ring-ring/40 sm:h-10 sm:min-h-10";
+
+const MASK = "₹••••••";
+
+interface ConfirmDialogProps {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  isBusy?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel = "Delete",
+  isBusy = false,
+  onCancel,
+  onConfirm,
+}: ConfirmDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !isBusy && onCancel()}>
+      <DialogContent className="sm:max-w-sm" showClose={!isBusy}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={isBusy}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={onConfirm}
+            disabled={isBusy}
+          >
+            {isBusy ? "Deleting..." : confirmLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 interface HoldingDialogProps {
   open: boolean;
@@ -136,18 +197,28 @@ export function HoldingDialog({
             >
               Asset Class
             </label>
-            <select
-              id="nw-holding-class"
+            <Select
               value={assetClass}
-              onChange={(e) => setAssetClass(e.target.value as AssetClass)}
-              className={inputClass}
+              onValueChange={(val) => {
+                if (val) setAssetClass(val as AssetClass);
+              }}
             >
-              {ASSET_CLASS_ORDER.map((c) => (
-                <option key={c} value={c}>
-                  {ASSET_CLASS_LABELS[c]}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                id="nw-holding-class"
+                className={selectTriggerClass}
+              >
+                <SelectValue>
+                  {() => ASSET_CLASS_LABELS[assetClass]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {ASSET_CLASS_ORDER.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {ASSET_CLASS_LABELS[c]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div>
@@ -185,7 +256,7 @@ export function HoldingDialog({
               className={inputClass}
             />
             {privacyWarning ? (
-              <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-accent/15 px-2.5 py-1.5 text-[11px] text-accent-foreground dark:text-accent">
+              <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">
                 <ShieldAlert
                   className="mt-0.5 h-3.5 w-3.5 shrink-0"
                   aria-hidden="true"
@@ -219,7 +290,7 @@ export function HoldingDialog({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className={`${inputClass} font-mono tabular-nums`}
+                className={`${inputClass} tabular-nums`}
               />
             </div>
 
@@ -239,7 +310,7 @@ export function HoldingDialog({
                 value={monthlySip}
                 onChange={(e) => setMonthlySip(e.target.value)}
                 placeholder="5000"
-                className={`${inputClass} font-mono tabular-nums`}
+                className={`${inputClass} tabular-nums`}
               />
             </div>
           </div>
@@ -277,6 +348,11 @@ interface LiabilityDialogProps {
   editing: LiabilityItem | null;
   onSaved: () => void;
 }
+
+const LIABILITY_LABELS: Record<LiabilityKind, string> = {
+  loan: "Loan",
+  other: "Other Debt",
+};
 
 export function LiabilityDialog({
   open,
@@ -359,15 +435,23 @@ export function LiabilityDialog({
             >
               Type
             </label>
-            <select
-              id="nw-liability-kind"
+            <Select
               value={kind}
-              onChange={(e) => setKind(e.target.value as LiabilityKind)}
-              className={inputClass}
+              onValueChange={(val) => {
+                if (val) setKind(val as LiabilityKind);
+              }}
             >
-              <option value="loan">Loan</option>
-              <option value="other">Other Debt</option>
-            </select>
+              <SelectTrigger
+                id="nw-liability-kind"
+                className={selectTriggerClass}
+              >
+                <SelectValue>{() => LIABILITY_LABELS[kind]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="loan">Loan</SelectItem>
+                <SelectItem value="other">Other Debt</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div>
@@ -405,7 +489,7 @@ export function LiabilityDialog({
               className={inputClass}
             />
             {privacyWarning ? (
-              <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-accent/15 px-2.5 py-1.5 text-[11px] text-accent-foreground dark:text-accent">
+              <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">
                 <ShieldAlert
                   className="mt-0.5 h-3.5 w-3.5 shrink-0"
                   aria-hidden="true"
@@ -432,7 +516,7 @@ export function LiabilityDialog({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
-              className={`${inputClass} font-mono tabular-nums`}
+              className={`${inputClass} tabular-nums`}
             />
           </div>
 
@@ -469,6 +553,7 @@ interface SnapshotDialogProps {
   mode: "freeze" | "backfill" | "edit";
   editing: NetWorthSnapshotItem | null;
   summary: NetWorthSummary | null;
+  hideAmounts?: boolean;
   onSaved: () => void;
 }
 
@@ -478,6 +563,7 @@ export function SnapshotDialog({
   mode,
   editing,
   summary,
+  hideAmounts = false,
   onSaved,
 }: SnapshotDialogProps) {
   const [month, setMonth] = useState(getCurrentMonthIST());
@@ -528,6 +614,11 @@ export function SnapshotDialog({
     mode === "edit" && editing
       ? subtractDecimalStrings(previewNetWorth, editing.netWorth)
       : null;
+
+  const displayAmount = (val: string, prefix = "") =>
+    hideAmounts
+      ? MASK
+      : `${prefix}${formatCurrency(val, { showDecimals: false })}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -606,7 +697,7 @@ export function SnapshotDialog({
             {mode === "freeze"
               ? "Captures current live holdings and liabilities into a frozen row. Later balance edits will not alter this month."
               : mode === "backfill"
-                ? "Enter historical asset-class totals directly from your Google Sheet."
+                ? "Enter historical asset-class totals directly from your sheet."
                 : "Correcting a past snapshot is recorded explicitly as manual_edit and recalculates adjacent diffs."}
           </DialogDescription>
         </DialogHeader>
@@ -626,13 +717,13 @@ export function SnapshotDialog({
                 required
                 value={month}
                 onChange={(e) => setMonth(e.target.value)}
-                className={`${inputClass} font-mono`}
+                className={`${inputClass} tabular-nums`}
               />
             </div>
           ) : null}
 
           {mode === "freeze" && (summary?.staleHoldingsCount ?? 0) > 0 ? (
-            <div className="flex items-start gap-2 rounded-xl border border-accent/40 bg-accent/10 px-3 py-2.5 text-xs text-accent-foreground dark:text-accent">
+            <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-700 dark:text-amber-400">
               <AlertTriangle
                 className="mt-0.5 h-4 w-4 shrink-0"
                 aria-hidden="true"
@@ -659,12 +750,13 @@ export function SnapshotDialog({
                 <input
                   id="nw-snap-savings"
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   required
                   value={savingsTotal}
                   onChange={(e) => setSavingsTotal(e.target.value)}
-                  className={`${inputClass} font-mono tabular-nums`}
+                  className={`${inputClass} tabular-nums`}
                 />
               </div>
               <div>
@@ -677,12 +769,13 @@ export function SnapshotDialog({
                 <input
                   id="nw-snap-fdrd"
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   required
                   value={fdRdTotal}
                   onChange={(e) => setFdRdTotal(e.target.value)}
-                  className={`${inputClass} font-mono tabular-nums`}
+                  className={`${inputClass} tabular-nums`}
                 />
               </div>
               <div>
@@ -695,12 +788,13 @@ export function SnapshotDialog({
                 <input
                   id="nw-snap-mf"
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   required
                   value={mfTotal}
                   onChange={(e) => setMfTotal(e.target.value)}
-                  className={`${inputClass} font-mono tabular-nums`}
+                  className={`${inputClass} tabular-nums`}
                 />
               </div>
               <div>
@@ -713,12 +807,13 @@ export function SnapshotDialog({
                 <input
                   id="nw-snap-stocks"
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   required
                   value={stocksTotal}
                   onChange={(e) => setStocksTotal(e.target.value)}
-                  className={`${inputClass} font-mono tabular-nums`}
+                  className={`${inputClass} tabular-nums`}
                 />
               </div>
               <div className="sm:col-span-2">
@@ -731,48 +826,48 @@ export function SnapshotDialog({
                 <input
                   id="nw-snap-liab"
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   required
                   value={liabilitiesTotal}
                   onChange={(e) => setLiabilitiesTotal(e.target.value)}
-                  className={`${inputClass} font-mono tabular-nums`}
+                  className={`${inputClass} tabular-nums`}
                 />
               </div>
             </div>
           ) : null}
 
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-xs">
+          <div className="rounded-xl border border-border/70 bg-muted/30 p-3.5 text-xs">
             <div className="flex justify-between text-muted-foreground">
               <span>Gross Assets</span>
-              <span className="font-mono tabular-nums text-foreground">
-                {formatCurrency(previewGross, { showDecimals: false })}
+              <span className="font-medium text-foreground tabular-nums">
+                {displayAmount(previewGross)}
               </span>
             </div>
-            <div className="mt-1 flex justify-between text-muted-foreground">
+            <div className="mt-1.5 flex justify-between text-muted-foreground">
               <span>Liabilities</span>
-              <span className="font-mono tabular-nums text-foreground">
-                -{formatCurrency(previewLiab, { showDecimals: false })}
+              <span className="font-medium text-foreground tabular-nums">
+                {hideAmounts
+                  ? MASK
+                  : `-${formatCurrency(previewLiab, { showDecimals: false })}`}
               </span>
             </div>
-            <div className="mt-2 flex justify-between border-t border-border/70 pt-2 font-semibold text-foreground">
+            <div className="mt-2.5 flex justify-between border-t border-border/70 pt-2.5 text-sm font-semibold text-foreground">
               <span>Snapshot Net Worth</span>
-              <span className="font-mono tabular-nums">
-                {formatCurrency(previewNetWorth, { showDecimals: false })}
+              <span className="tabular-nums">
+                {displayAmount(previewNetWorth)}
               </span>
             </div>
             {editDelta !== null ? (
-              <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+              <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
                 <span>
-                  Change vs previous (
-                  {formatCurrency(editing?.netWorth ?? "0", {
-                    showDecimals: false,
-                  })}
-                  )
+                  Change vs previous ({displayAmount(editing?.netWorth ?? "0")})
                 </span>
-                <span className="font-mono tabular-nums text-foreground">
-                  {Number(editDelta) > 0 ? "+" : ""}
-                  {formatCurrency(editDelta, { showDecimals: false })}
+                <span className="font-medium text-foreground tabular-nums">
+                  {hideAmounts
+                    ? MASK
+                    : `${Number(editDelta) > 0 ? "+" : ""}${formatCurrency(editDelta, { showDecimals: false })}`}
                 </span>
               </div>
             ) : null}
@@ -834,6 +929,11 @@ interface FlowDialogProps {
   onSaved: () => void;
 }
 
+const FLOW_DIRECTION_LABELS: Record<NetWorthFlowDirection, string> = {
+  addition: "Extra Addition (+)",
+  withdrawal: "Withdrawal (−)",
+};
+
 export function FlowDialog({
   open,
   onClose,
@@ -894,6 +994,16 @@ export function FlowDialog({
       ? detectSensitiveIdentifier(customSourceLabel)
       : null;
   const isAddition = direction === "addition";
+
+  const selectedSourceLabel =
+    sourceChoice === "custom"
+      ? "Custom / External source"
+      : (() => {
+          const found = holdings.find((h) => String(h.id) === sourceChoice);
+          return found
+            ? `${found.institution} · ${maskAccountLabel(found.instrument)} (${ASSET_CLASS_LABELS[found.assetClass]})`
+            : "Custom / External source";
+        })();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -969,17 +1079,25 @@ export function FlowDialog({
               >
                 Type
               </label>
-              <select
-                id="nw-flow-direction"
+              <Select
                 value={direction}
-                onChange={(e) =>
-                  setDirection(e.target.value as NetWorthFlowDirection)
-                }
-                className={inputClass}
+                onValueChange={(val) => {
+                  if (val) setDirection(val as NetWorthFlowDirection);
+                }}
               >
-                <option value="addition">Extra Addition (+)</option>
-                <option value="withdrawal">Withdrawal (−)</option>
-              </select>
+                <SelectTrigger
+                  id="nw-flow-direction"
+                  className={selectTriggerClass}
+                >
+                  <SelectValue>
+                    {() => FLOW_DIRECTION_LABELS[direction]}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="addition">Extra Addition (+)</SelectItem>
+                  <SelectItem value="withdrawal">Withdrawal (−)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div>
@@ -995,7 +1113,7 @@ export function FlowDialog({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className={`${inputClass} font-mono`}
+                className={`${inputClass} tabular-nums`}
               />
             </div>
           </div>
@@ -1017,7 +1135,7 @@ export function FlowDialog({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
-              className={`${inputClass} font-mono tabular-nums`}
+              className={`${inputClass} tabular-nums`}
             />
           </div>
 
@@ -1050,20 +1168,25 @@ export function FlowDialog({
             >
               {isAddition ? "Added Into / Source" : "Source Withdrawn"}
             </label>
-            <select
-              id="nw-flow-source"
+            <Select
               value={sourceChoice}
-              onChange={(e) => setSourceChoice(e.target.value)}
-              className={inputClass}
+              onValueChange={(val) => {
+                if (val) setSourceChoice(val);
+              }}
             >
-              {holdings.map((h) => (
-                <option key={h.id} value={String(h.id)}>
-                  {h.institution} · {maskAccountLabel(h.instrument)} (
-                  {ASSET_CLASS_LABELS[h.assetClass]})
-                </option>
-              ))}
-              <option value="custom">Custom / External source</option>
-            </select>
+              <SelectTrigger id="nw-flow-source" className={selectTriggerClass}>
+                <SelectValue>{() => selectedSourceLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {holdings.map((h) => (
+                  <SelectItem key={h.id} value={String(h.id)}>
+                    {h.institution} · {maskAccountLabel(h.instrument)} (
+                    {ASSET_CLASS_LABELS[h.assetClass]})
+                  </SelectItem>
+                ))}
+                <SelectItem value="custom">Custom / External source</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {sourceChoice === "custom" ? (
@@ -1084,7 +1207,7 @@ export function FlowDialog({
                 className={inputClass}
               />
               {privacyWarning ? (
-                <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-accent/15 px-2.5 py-1.5 text-[11px] text-accent-foreground dark:text-accent">
+                <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">
                   <ShieldAlert
                     className="mt-0.5 h-3.5 w-3.5 shrink-0"
                     aria-hidden="true"
@@ -1240,7 +1363,7 @@ export function SalaryHistoryDialog({
                 required
                 value={effectiveFrom}
                 onChange={(e) => setEffectiveFrom(e.target.value)}
-                className={`${inputClass} font-mono`}
+                className={`${inputClass} tabular-nums`}
               />
             </div>
 
@@ -1261,7 +1384,7 @@ export function SalaryHistoryDialog({
                 value={monthlySalary}
                 onChange={(e) => setMonthlySalary(e.target.value)}
                 placeholder="100000"
-                className={`${inputClass} font-mono tabular-nums`}
+                className={`${inputClass} tabular-nums`}
               />
             </div>
           </div>
