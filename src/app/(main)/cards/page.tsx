@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CreditCard, Settings2 } from "lucide-react";
 import pathsConfig from "@/app/config/route-paths";
 import PageWrapper from "@/components/layout/page-wrapper";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { formatMonthDisplay } from "@/lib/formatters";
 import type { CardListItem, CardStatementSummary } from "@/types/cards";
 import type { PaginationMeta } from "@/types/transactions";
 import CardsHeader from "./_components/cards-header";
@@ -57,6 +59,12 @@ function CardsContent() {
   const [configuringCard, setConfiguringCard] = useState<CardListItem | null>(
     null,
   );
+  const [deletingStatement, setDeletingStatement] =
+    useState<CardStatementSummary | null>(null);
+  const [isDeletingStatement, setIsDeletingStatement] = useState(false);
+  const [deleteStatementError, setDeleteStatementError] = useState<
+    string | null
+  >(null);
 
   const fetchCards = useCallback(async () => {
     setIsCardsLoading(true);
@@ -151,27 +159,32 @@ function CardsContent() {
     setIsStatementDialogOpen(true);
   };
 
-  const handleDeleteStatement = async (stmt: CardStatementSummary) => {
-    if (!selectedCard) return;
-    if (
-      !window.confirm(
-        `Are you sure you want to delete the statement for ${stmt.cycleMonth}?`,
-      )
-    ) {
-      return;
-    }
+  const handleDeleteStatement = (stmt: CardStatementSummary) => {
+    setDeleteStatementError(null);
+    setDeletingStatement(stmt);
+  };
 
+  const handleConfirmDeleteStatement = async () => {
+    if (!selectedCard || !deletingStatement) return;
+    setIsDeletingStatement(true);
+    setDeleteStatementError(null);
     try {
       const res = await fetch(
-        `/api/cards/${selectedCard.id}/statements/${stmt.cycleMonth}`,
+        `/api/cards/${selectedCard.id}/statements/${deletingStatement.cycleMonth}`,
         { method: "DELETE" },
       );
-      if (res.ok) {
-        fetchCards();
-        fetchStatements(selectedCard.id, statementPage, statementLimit);
+      if (!res.ok) {
+        const json = await res.json().catch(() => null);
+        setDeleteStatementError(json?.error || "Could not delete statement.");
+        return;
       }
+      setDeletingStatement(null);
+      fetchCards();
+      fetchStatements(selectedCard.id, statementPage, statementLimit);
     } catch {
-      // Handled silently
+      setDeleteStatementError("Network error while deleting statement.");
+    } finally {
+      setIsDeletingStatement(false);
     }
   };
 
@@ -297,6 +310,23 @@ function CardsContent() {
         }}
         card={configuringCard}
         onSuccess={handleRefresh}
+      />
+
+      <ConfirmDialog
+        open={deletingStatement !== null}
+        title="Delete statement?"
+        description={
+          deletingStatement
+            ? `Remove the ${formatMonthDisplay(deletingStatement.cycleMonth)} statement for ${selectedCard?.name ?? "this card"}?`
+            : ""
+        }
+        errorMessage={deleteStatementError}
+        isBusy={isDeletingStatement}
+        onCancel={() => {
+          setDeletingStatement(null);
+          setDeleteStatementError(null);
+        }}
+        onConfirm={handleConfirmDeleteStatement}
       />
     </PageWrapper>
   );

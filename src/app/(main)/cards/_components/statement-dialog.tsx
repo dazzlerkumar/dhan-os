@@ -1,13 +1,29 @@
 "use client";
 
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  CurrencyInput,
+  dialogDateInputClass,
+  dialogSelectTriggerClass,
+} from "@/components/ui/dialog-fields";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { getCurrentMonth } from "@/lib/formatters";
 import type { CardListItem, CardStatementSummary } from "@/types/cards";
 
@@ -44,6 +60,7 @@ export default function StatementDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (editingStatement) {
       if (initialCard) setSelectedCardId(initialCard.id);
       setCycleMonth(editingStatement.cycleMonth.slice(0, 7));
@@ -66,7 +83,12 @@ export default function StatementDialog({
       setOverrideSpend(false);
     }
     setErrorMessage(null);
-  }, [editingStatement, initialCard, cards]);
+  }, [isOpen, editingStatement, initialCard, cards]);
+
+  const selectedCardLabel = (() => {
+    const found = cards.find((c) => c.id === selectedCardId);
+    return found ? `${found.name} (${found.issuer || "Card"})` : "Select card";
+  })();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,18 +96,18 @@ export default function StatementDialog({
 
     const numGenerated = Number.parseFloat(generatedAmount);
     if (Number.isNaN(numGenerated) || numGenerated < 0) {
-      setErrorMessage("Generated amount must be a valid positive number or 0");
+      setErrorMessage("Generated amount must be a valid positive number or 0.");
       return;
     }
 
     const numRewards = Number.parseFloat(rewards || "0");
     if (Number.isNaN(numRewards) || numRewards < 0) {
-      setErrorMessage("Rewards must be 0 or a positive number");
+      setErrorMessage("Rewards must be 0 or a positive number.");
       return;
     }
 
     if (!selectedCardId) {
-      setErrorMessage("Please select a credit card");
+      setErrorMessage("Please select a credit card.");
       return;
     }
 
@@ -121,7 +143,7 @@ export default function StatementDialog({
 
         if (!res.ok) {
           const json = await res.json().catch(() => null);
-          throw new Error(json?.error || "Failed to update statement");
+          throw new Error(json?.error || "Failed to update statement.");
         }
       } else {
         const payload: {
@@ -152,7 +174,7 @@ export default function StatementDialog({
 
         if (!res.ok) {
           const json = await res.json().catch(() => null);
-          throw new Error(json?.error || "Failed to create statement");
+          throw new Error(json?.error || "Failed to create statement.");
         }
       }
 
@@ -160,7 +182,7 @@ export default function StatementDialog({
       onClose();
     } catch (err: unknown) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Failed to save statement",
+        err instanceof Error ? err.message : "Failed to save statement.",
       );
     } finally {
       setIsSubmitting(false);
@@ -168,11 +190,14 @@ export default function StatementDialog({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => !open && !isSubmitting && onClose()}
+    >
+      <DialogContent size="md" showClose={!isSubmitting}>
         <DialogHeader>
           <DialogTitle>
-            {isEdit ? "Edit Statement" : "Log Credit Card Statement"}
+            {isEdit ? "Edit statement" : "Log credit card statement"}
           </DialogTitle>
           <DialogDescription>
             {isEdit
@@ -181,172 +206,193 @@ export default function StatementDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {errorMessage && (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive">
-            {errorMessage}
-          </div>
-        )}
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody>
+            {errorMessage ? (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs font-medium text-destructive"
+              >
+                <AlertCircle
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{errorMessage}</span>
+              </div>
+            ) : null}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Card Selection */}
-          <div>
-            <label
-              htmlFor="stmt-card"
-              className="block text-xs font-medium text-foreground mb-1"
-            >
-              Credit Card <span className="text-destructive">*</span>
-            </label>
-            <select
-              id="stmt-card"
-              disabled={isEdit}
-              value={selectedCardId}
-              onChange={(e) =>
-                setSelectedCardId(Number.parseInt(e.target.value, 10))
-              }
-              className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
-            >
-              {cards.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.issuer || "Card"})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Cycle Month & Generated Bill Amount */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
-                htmlFor="stmt-month"
-                className="block text-xs font-medium text-foreground mb-1"
+                htmlFor="stmt-card"
+                className="block text-xs font-medium text-muted-foreground"
               >
-                Statement Month <span className="text-destructive">*</span>
+                Credit card <span className="text-destructive">*</span>
               </label>
-              <input
-                id="stmt-month"
-                type="month"
+              <Select
                 disabled={isEdit}
-                required
-                value={cycleMonth}
-                onChange={(e) => setCycleMonth(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
-              />
+                value={String(selectedCardId)}
+                onValueChange={(val) => {
+                  if (val) setSelectedCardId(Number.parseInt(val, 10));
+                }}
+              >
+                <SelectTrigger
+                  id="stmt-card"
+                  className={dialogSelectTriggerClass}
+                >
+                  <SelectValue>{() => selectedCardLabel}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {cards.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)}>
+                      {c.name} ({c.issuer || "Card"})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
-            <div>
-              <label
-                htmlFor="stmt-amount"
-                className="block text-xs font-medium text-foreground mb-1"
-              >
-                Billed Amount (₹) <span className="text-destructive">*</span>
-              </label>
-              <input
-                id="stmt-amount"
-                type="number"
-                step="0.01"
-                required
-                placeholder="0.00"
-                value={generatedAmount}
-                onChange={(e) => setGeneratedAmount(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs font-semibold tabular-nums text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-          </div>
-
-          {/* Paid Date & Rewards */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="stmt-paid-date"
-                className="block text-xs font-medium text-foreground mb-1"
-              >
-                Paid Date (optional)
-              </label>
-              <input
-                id="stmt-paid-date"
-                type="date"
-                value={paidDate}
-                onChange={(e) => setPaidDate(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="stmt-rewards"
-                className="block text-xs font-medium text-foreground mb-1"
-              >
-                Rewards / Cashback (₹)
-              </label>
-              <input
-                id="stmt-rewards"
-                type="number"
-                step="0.01"
-                placeholder="0.00"
-                value={rewards}
-                onChange={(e) => setRewards(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs tabular-nums text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-          </div>
-
-          {/* Spend Override Option */}
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="override-spend-toggle"
-                className="text-xs font-medium text-foreground cursor-pointer"
-              >
-                Override Cycle Spend manually
-              </label>
-              <input
-                id="override-spend-toggle"
-                type="checkbox"
-                checked={overrideSpend}
-                onChange={(e) => setOverrideSpend(e.target.checked)}
-                className="h-4 w-4 rounded text-primary focus:ring-primary/20 cursor-pointer"
-              />
-            </div>
-            {overrideSpend ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
+                <label
+                  htmlFor="stmt-month"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Statement month <span className="text-destructive">*</span>
+                </label>
                 <input
-                  type="number"
-                  step="0.01"
-                  placeholder="Custom spend amount"
-                  value={customSpend}
-                  onChange={(e) => setCustomSpend(e.target.value)}
-                  className="h-8 w-full rounded-lg border border-border/80 bg-background px-3 text-xs tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  id="stmt-month"
+                  type="month"
+                  disabled={isEdit}
+                  required
+                  value={cycleMonth}
+                  onChange={(e) => setCycleMonth(e.target.value)}
+                  className={dialogDateInputClass}
                 />
               </div>
-            ) : (
-              <p className="text-[11px] text-muted-foreground">
-                Cycle spend is automatically calculated from transactions in
-                this billing cycle window and frozen at creation.
-              </p>
-            )}
-          </div>
 
-          {/* Actions */}
-          <div className="flex justify-end gap-2.5 pt-2">
-            <button
+              <div>
+                <label
+                  htmlFor="stmt-amount"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Billed amount <span className="text-destructive">*</span>
+                </label>
+                <CurrencyInput
+                  id="stmt-amount"
+                  min="0"
+                  required
+                  placeholder="0.00"
+                  value={generatedAmount}
+                  onChange={(e) => setGeneratedAmount(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="stmt-paid-date"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Paid date (optional)
+                </label>
+                <input
+                  id="stmt-paid-date"
+                  type="date"
+                  value={paidDate}
+                  onChange={(e) => setPaidDate(e.target.value)}
+                  className={dialogDateInputClass}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="stmt-rewards"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Rewards / cashback
+                </label>
+                <CurrencyInput
+                  id="stmt-rewards"
+                  min="0"
+                  placeholder="0.00"
+                  value={rewards}
+                  onChange={(e) => setRewards(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2.5 rounded-2xl border border-border/70 bg-muted/35 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="override-spend-toggle"
+                  className="cursor-pointer text-xs font-medium text-foreground"
+                >
+                  Override cycle spend manually
+                </label>
+                <input
+                  id="override-spend-toggle"
+                  type="checkbox"
+                  checked={overrideSpend}
+                  onChange={(e) => setOverrideSpend(e.target.checked)}
+                  className="h-4 w-4 cursor-pointer rounded accent-primary focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+              {overrideSpend ? (
+                <div>
+                  <label htmlFor="stmt-override-spend" className="sr-only">
+                    Custom cycle spend amount
+                  </label>
+                  <CurrencyInput
+                    id="stmt-override-spend"
+                    min="0"
+                    placeholder="Custom spend amount"
+                    value={customSpend}
+                    onChange={(e) => setCustomSpend(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  Cycle spend is automatically calculated from transactions in
+                  this billing cycle window and frozen at creation.
+                </p>
+              )}
+            </div>
+          </DialogBody>
+
+          <DialogFooter>
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
-              className="h-9 rounded-xl border border-border/80 bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted focus:outline-none"
+              disabled={isSubmitting}
+              className="min-h-10 sm:min-h-9"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={isSubmitting || !generatedAmount}
-              className="inline-flex h-9 items-center justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-95 focus:outline-none disabled:opacity-50"
+              className="min-h-10 sm:min-h-9"
             >
-              {isSubmitting
-                ? "Saving..."
-                : isEdit
-                  ? "Update Statement"
-                  : "Save Statement"}
-            </button>
-          </div>
+              {isSubmitting ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>
+                {isSubmitting
+                  ? "Saving..."
+                  : isEdit
+                    ? "Update statement"
+                    : "Save statement"}
+              </span>
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

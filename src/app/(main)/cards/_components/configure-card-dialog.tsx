@@ -1,13 +1,18 @@
 "use client";
 
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { dialogInputClass } from "@/components/ui/dialog-fields";
 import type { CardListItem } from "@/types/cards";
 
 interface ConfigureCardDialogProps {
@@ -29,6 +34,7 @@ export default function ConfigureCardDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (card) {
       setStatementDay(
         card.statementDay !== null ? String(card.statementDay) : "",
@@ -39,7 +45,7 @@ export default function ConfigureCardDialog({
       setDueDay("");
     }
     setErrorMessage(null);
-  }, [card]);
+  }, [isOpen, card]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,12 +56,12 @@ export default function ConfigureCardDialog({
     const dDay = dueDay ? Number.parseInt(dueDay, 10) : null;
 
     if (sDay !== null && (sDay < 1 || sDay > 31)) {
-      setErrorMessage("Statement day must be between 1 and 31");
+      setErrorMessage("Statement day must be between 1 and 31.");
       return;
     }
 
     if (dDay !== null && (dDay < 1 || dDay > 31)) {
-      setErrorMessage("Due day must be between 1 and 31");
+      setErrorMessage("Due day must be between 1 and 31.");
       return;
     }
 
@@ -73,7 +79,7 @@ export default function ConfigureCardDialog({
       if (!res.ok) {
         const json = await res.json().catch(() => null);
         throw new Error(
-          json?.error || "Failed to update card cycle configuration",
+          json?.error || "Failed to update card cycle configuration.",
         );
       }
 
@@ -83,7 +89,7 @@ export default function ConfigureCardDialog({
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : "Failed to update card cycle configuration",
+          : "Failed to update card cycle configuration.",
       );
     } finally {
       setIsSubmitting(false);
@@ -91,89 +97,114 @@ export default function ConfigureCardDialog({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => !open && !isSubmitting && onClose()}
+    >
+      <DialogContent size="sm" showClose={!isSubmitting}>
         <DialogHeader>
-          <DialogTitle>Configure Billing Cycle</DialogTitle>
+          <DialogTitle>Configure billing cycle</DialogTitle>
           <DialogDescription>
             Set statement generation day and payment due day for {card?.name}.
           </DialogDescription>
         </DialogHeader>
 
-        {errorMessage && (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive">
-            {errorMessage}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="cfg-stmt-day"
-                className="block text-xs font-medium text-foreground mb-1"
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody>
+            {errorMessage ? (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs font-medium text-destructive"
               >
-                Statement Day
-              </label>
-              <input
-                id="cfg-stmt-day"
-                type="number"
-                min="1"
-                max="31"
-                placeholder="e.g. 1"
-                value={statementDay}
-                onChange={(e) => setStatementDay(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-              <span className="text-[10px] text-muted-foreground mt-0.5 block">
-                1st – 31st of month
-              </span>
+                <AlertCircle
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{errorMessage}</span>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="cfg-stmt-day"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Statement day
+                </label>
+                <input
+                  id="cfg-stmt-day"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="31"
+                  placeholder="e.g. 1"
+                  value={statementDay}
+                  onChange={(e) => setStatementDay(e.target.value)}
+                  className={`${dialogInputClass} tabular-nums`}
+                />
+                <span className="mt-1 block text-[11px] text-muted-foreground">
+                  1st – 31st
+                </span>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="cfg-due-day"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Payment due day
+                </label>
+                <input
+                  id="cfg-due-day"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="31"
+                  placeholder="e.g. 21"
+                  value={dueDay}
+                  onChange={(e) => setDueDay(e.target.value)}
+                  className={`${dialogInputClass} tabular-nums`}
+                />
+                <span className="mt-1 block text-[11px] text-muted-foreground">
+                  1st – 31st
+                </span>
+              </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="cfg-due-day"
-                className="block text-xs font-medium text-foreground mb-1"
-              >
-                Payment Due Day
-              </label>
-              <input
-                id="cfg-due-day"
-                type="number"
-                min="1"
-                max="31"
-                placeholder="e.g. 21"
-                value={dueDay}
-                onChange={(e) => setDueDay(e.target.value)}
-                className="h-9 w-full rounded-xl border border-border/80 bg-background px-3 text-xs tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-              <span className="text-[10px] text-muted-foreground mt-0.5 block">
-                1st – 31st of month
-              </span>
-            </div>
-          </div>
+            <p className="rounded-xl border border-border/60 bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
+              Both statement day and due day are required for automatic billing
+              cycle window and live spend computation.
+            </p>
+          </DialogBody>
 
-          <p className="text-[11px] text-muted-foreground bg-muted/40 rounded-xl p-2.5">
-            Both statement day and due day are required for automatic billing
-            cycle window and live spend computation.
-          </p>
-
-          <div className="flex justify-end gap-2.5 pt-2">
-            <button
+          <DialogFooter>
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
-              className="h-9 rounded-xl border border-border/80 bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted focus:outline-none"
+              disabled={isSubmitting}
+              className="min-h-10 sm:min-h-9"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex h-9 items-center justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-95 focus:outline-none disabled:opacity-50"
+              className="min-h-10 sm:min-h-9"
             >
-              {isSubmitting ? "Saving..." : "Save Configuration"}
-            </button>
-          </div>
+              {isSubmitting ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>{isSubmitting ? "Saving..." : "Save configuration"}</span>
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

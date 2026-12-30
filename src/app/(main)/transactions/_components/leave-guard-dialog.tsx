@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +44,7 @@ export default function LeaveGuardDialog({
         }
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent size="md" showClose={!isSyncing}>
         <DialogHeader>
           <DialogTitle>Unsynced transactions</DialogTitle>
           <DialogDescription>
@@ -53,7 +54,7 @@ export default function LeaveGuardDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {errorMessage && (
+        {errorMessage ? (
           <div
             role="alert"
             className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs font-medium text-destructive"
@@ -61,43 +62,45 @@ export default function LeaveGuardDialog({
             <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{errorMessage}</span>
           </div>
-        )}
+        ) : null}
 
-        <DialogFooter className="gap-2 sm:justify-between">
-          <button
+        <DialogFooter className="sm:justify-between">
+          <Button
             type="button"
+            variant="destructive"
             disabled={isSyncing}
             onClick={onDiscard}
-            className="h-9 cursor-pointer rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
+            className="min-h-10 sm:min-h-9"
           >
             Discard drafts
-          </button>
+          </Button>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <button
+            <Button
               type="button"
+              variant="outline"
               disabled={isSyncing}
               onClick={onStay}
-              className="h-9 cursor-pointer rounded-xl border border-border/80 bg-card px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
+              className="min-h-10 sm:min-h-9"
             >
               Stay
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={isSyncing}
               onClick={onSyncAndProceed}
-              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
+              className="min-h-10 sm:min-h-9"
             >
-              {isSyncing && (
+              {isSyncing ? (
                 <Loader2
                   className="h-3.5 w-3.5 animate-spin"
                   aria-hidden="true"
                 />
-              )}
+              ) : null}
               <span>
-                {isSyncing ? "Syncing" : `Sync and ${targetActionLabel}`}
+                {isSyncing ? "Syncing..." : `Sync and ${targetActionLabel}`}
               </span>
-            </button>
+            </Button>
           </div>
         </DialogFooter>
       </DialogContent>

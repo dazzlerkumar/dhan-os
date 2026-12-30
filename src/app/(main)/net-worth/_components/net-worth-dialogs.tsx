@@ -1,16 +1,24 @@
 "use client";
 
-import { AlertTriangle, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Loader2, ShieldAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  CurrencyInput,
+  dialogDateInputClass,
+  dialogInputClass,
+  dialogSelectTriggerClass,
+  dialogTextareaClass,
+} from "@/components/ui/dialog-fields";
 import {
   Select,
   SelectContent,
@@ -23,6 +31,7 @@ import { formatCurrency } from "@/lib/formatters";
 import {
   ASSET_CLASS_LABELS,
   ASSET_CLASS_ORDER,
+  ASSET_CLASS_SHORT_LABELS,
   computeShortMonthLabel,
   detectSensitiveIdentifier,
   getCurrentMonthIST,
@@ -30,6 +39,7 @@ import {
   subtractDecimalStrings,
   sumDecimalStrings,
 } from "@/lib/net-worth";
+import { cn } from "@/lib/utils";
 import type {
   AssetClass,
   HoldingItem,
@@ -42,60 +52,17 @@ import type {
   SalaryHistoryItem,
 } from "@/types/net-worth";
 
-const inputClass =
-  "mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 min-h-11 sm:min-h-10";
-
-const selectTriggerClass =
-  "mt-1 h-11 min-h-11 rounded-lg bg-background focus-visible:ring-3 focus-visible:ring-ring/40 sm:h-10 sm:min-h-10";
-
 const MASK = "₹••••••";
 
-interface ConfirmDialogProps {
-  open: boolean;
-  title: string;
-  description: string;
-  confirmLabel?: string;
-  isBusy?: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}
+const segmentTrackClass =
+  "m-0 mt-1 grid gap-1 rounded-xl border border-border/60 bg-muted/60 p-1";
 
-export function ConfirmDialog({
-  open,
-  title,
-  description,
-  confirmLabel = "Delete",
-  isBusy = false,
-  onCancel,
-  onConfirm,
-}: ConfirmDialogProps) {
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && !isBusy && onCancel()}>
-      <DialogContent className="sm:max-w-sm" showClose={!isBusy}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={isBusy}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={onConfirm}
-            disabled={isBusy}
-          >
-            {isBusy ? "Deleting..." : confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+function segmentButtonClass(active: boolean) {
+  return cn(
+    "min-h-9 cursor-pointer rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:min-h-8",
+    active
+      ? "bg-card text-foreground shadow-xs"
+      : "text-muted-foreground hover:text-foreground",
   );
 }
 
@@ -179,161 +146,170 @@ export function HoldingDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !isSaving && onClose()}
+    >
+      <DialogContent size="md" showClose={!isSaving}>
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit Holding" : "Add Holding"}</DialogTitle>
+          <DialogTitle>{editing ? "Edit holding" : "Add holding"}</DialogTitle>
           <DialogDescription>
             Use nicknames, fund names, or masked suffixes (e.g. ••••4821) so
             screenshots stay private.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="nw-holding-class"
-              className="text-xs font-medium text-foreground"
-            >
-              Asset Class
-            </label>
-            <Select
-              value={assetClass}
-              onValueChange={(val) => {
-                if (val) setAssetClass(val as AssetClass);
-              }}
-            >
-              <SelectTrigger
-                id="nw-holding-class"
-                className={selectTriggerClass}
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody>
+            <div>
+              <span className="block text-xs font-medium text-muted-foreground">
+                Asset class
+              </span>
+              <fieldset
+                aria-label="Asset class"
+                className={cn(segmentTrackClass, "grid-cols-2 sm:grid-cols-4")}
               >
-                <SelectValue>
-                  {() => ASSET_CLASS_LABELS[assetClass]}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
                 {ASSET_CLASS_ORDER.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {ASSET_CLASS_LABELS[c]}
-                  </SelectItem>
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={assetClass === c}
+                    onClick={() => setAssetClass(c)}
+                    className={segmentButtonClass(assetClass === c)}
+                  >
+                    {ASSET_CLASS_SHORT_LABELS[c]}
+                  </button>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
+              </fieldset>
+            </div>
 
-          <div>
-            <label
-              htmlFor="nw-holding-institution"
-              className="text-xs font-medium text-foreground"
-            >
-              Institution / Broker
-            </label>
-            <input
-              id="nw-holding-institution"
-              type="text"
-              required
-              value={institution}
-              onChange={(e) => setInstitution(e.target.value)}
-              placeholder="HDFC, SBI, Zerodha, Coin..."
-              className={inputClass}
-            />
-          </div>
+            <div>
+              <label
+                htmlFor="nw-holding-institution"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Institution / broker
+              </label>
+              <input
+                id="nw-holding-institution"
+                type="text"
+                required
+                value={institution}
+                onChange={(e) => setInstitution(e.target.value)}
+                placeholder="HDFC, SBI, Zerodha, Coin..."
+                className={dialogInputClass}
+              />
+            </div>
 
-          <div>
-            <label
-              htmlFor="nw-holding-instrument"
-              className="text-xs font-medium text-foreground"
-            >
-              Masked Label / Fund / Ticker
-            </label>
-            <input
-              id="nw-holding-instrument"
-              type="text"
-              required
-              value={instrument}
-              onChange={(e) => setInstrument(e.target.value)}
-              placeholder="Savings ••••4821 or Quant ELSS"
-              className={inputClass}
-            />
-            {privacyWarning ? (
-              <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">
-                <ShieldAlert
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                  aria-hidden="true"
+            <div>
+              <label
+                htmlFor="nw-holding-instrument"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Masked label / fund / ticker
+              </label>
+              <input
+                id="nw-holding-instrument"
+                type="text"
+                required
+                value={instrument}
+                onChange={(e) => setInstrument(e.target.value)}
+                placeholder="Savings ••••4821 or Quant ELSS"
+                className={dialogInputClass}
+              />
+              {privacyWarning ? (
+                <p className="mt-1.5 flex items-start gap-1.5 rounded-xl bg-amber-500/12 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-400">
+                  <ShieldAlert
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {privacyWarning} Long digit runs will be auto-masked to{" "}
+                    <strong className="font-mono">
+                      {maskAccountLabel(instrument)}
+                    </strong>
+                    .
+                  </span>
+                </p>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="nw-holding-amount"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Current value
+                </label>
+                <CurrencyInput
+                  id="nw-holding-amount"
+                  min="0"
+                  required
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0.00"
                 />
-                <span>
-                  {privacyWarning} Long digit runs will be auto-masked to{" "}
-                  <strong className="font-mono">
-                    {maskAccountLabel(instrument)}
-                  </strong>
-                  .
-                </span>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="nw-holding-sip"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Monthly SIP (optional)
+                </label>
+                <CurrencyInput
+                  id="nw-holding-sip"
+                  min="0"
+                  value={monthlySip}
+                  onChange={(e) => setMonthlySip(e.target.value)}
+                  placeholder="5000"
+                />
+              </div>
+            </div>
+
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                {error}
               </p>
             ) : null}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="nw-holding-amount"
-                className="text-xs font-medium text-foreground"
-              >
-                Current Value (₹)
-              </label>
-              <input
-                id="nw-holding-amount"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                required
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                className={`${inputClass} tabular-nums`}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="nw-holding-sip"
-                className="text-xs font-medium text-foreground"
-              >
-                Monthly SIP (₹, optional)
-              </label>
-              <input
-                id="nw-holding-sip"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                value={monthlySip}
-                onChange={(e) => setMonthlySip(e.target.value)}
-                placeholder="5000"
-                className={`${inputClass} tabular-nums`}
-              />
-            </div>
-          </div>
-
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
+          </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving
-                ? "Saving..."
-                : editing
-                  ? "Save Changes"
-                  : "Add Holding"}
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
+              {isSaving ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>
+                {isSaving
+                  ? "Saving..."
+                  : editing
+                    ? "Save changes"
+                    : "Add holding"}
+              </span>
             </Button>
           </DialogFooter>
         </form>
@@ -348,11 +324,6 @@ interface LiabilityDialogProps {
   editing: LiabilityItem | null;
   onSaved: () => void;
 }
-
-const LIABILITY_LABELS: Record<LiabilityKind, string> = {
-  loan: "Loan",
-  other: "Other Debt",
-};
 
 export function LiabilityDialog({
   open,
@@ -415,11 +386,14 @@ export function LiabilityDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !isSaving && onClose()}
+    >
+      <DialogContent size="md" showClose={!isSaving}>
         <DialogHeader>
           <DialogTitle>
-            {editing ? "Edit Liability" : "Add Liability"}
+            {editing ? "Edit liability" : "Add liability"}
           </DialogTitle>
           <DialogDescription>
             Record outstanding principal (not monthly EMI). Exclude unpaid
@@ -427,118 +401,138 @@ export function LiabilityDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="nw-liability-kind"
-              className="text-xs font-medium text-foreground"
-            >
-              Type
-            </label>
-            <Select
-              value={kind}
-              onValueChange={(val) => {
-                if (val) setKind(val as LiabilityKind);
-              }}
-            >
-              <SelectTrigger
-                id="nw-liability-kind"
-                className={selectTriggerClass}
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody>
+            <div>
+              <span className="block text-xs font-medium text-muted-foreground">
+                Type
+              </span>
+              <fieldset
+                aria-label="Liability type"
+                className={cn(segmentTrackClass, "grid-cols-2")}
               >
-                <SelectValue>{() => LIABILITY_LABELS[kind]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="loan">Loan</SelectItem>
-                <SelectItem value="other">Other Debt</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+                <button
+                  type="button"
+                  aria-pressed={kind === "loan"}
+                  onClick={() => setKind("loan")}
+                  className={segmentButtonClass(kind === "loan")}
+                >
+                  Loan
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={kind === "other"}
+                  onClick={() => setKind("other")}
+                  className={segmentButtonClass(kind === "other")}
+                >
+                  Other debt
+                </button>
+              </fieldset>
+            </div>
 
-          <div>
-            <label
-              htmlFor="nw-liability-institution"
-              className="text-xs font-medium text-foreground"
-            >
-              Lender / Institution
-            </label>
-            <input
-              id="nw-liability-institution"
-              type="text"
-              required
-              value={institution}
-              onChange={(e) => setInstitution(e.target.value)}
-              placeholder="HDFC, SBI, Family..."
-              className={inputClass}
-            />
-          </div>
+            <div>
+              <label
+                htmlFor="nw-liability-institution"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Lender / institution
+              </label>
+              <input
+                id="nw-liability-institution"
+                type="text"
+                required
+                value={institution}
+                onChange={(e) => setInstitution(e.target.value)}
+                placeholder="HDFC, SBI, Family..."
+                className={dialogInputClass}
+              />
+            </div>
 
-          <div>
-            <label
-              htmlFor="nw-liability-label"
-              className="text-xs font-medium text-foreground"
-            >
-              Label (masked)
-            </label>
-            <input
-              id="nw-liability-label"
-              type="text"
-              required
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Education Loan ••••1024"
-              className={inputClass}
-            />
-            {privacyWarning ? (
-              <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">
-                <ShieldAlert
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>{privacyWarning}</span>
+            <div>
+              <label
+                htmlFor="nw-liability-label"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Label (masked)
+              </label>
+              <input
+                id="nw-liability-label"
+                type="text"
+                required
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Education Loan ••••1024"
+                className={dialogInputClass}
+              />
+              {privacyWarning ? (
+                <p className="mt-1.5 flex items-start gap-1.5 rounded-xl bg-amber-500/12 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-400">
+                  <ShieldAlert
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{privacyWarning}</span>
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="nw-liability-amount"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Principal outstanding
+              </label>
+              <CurrencyInput
+                id="nw-liability-amount"
+                min="0"
+                required
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                {error}
               </p>
             ) : null}
-          </div>
-
-          <div>
-            <label
-              htmlFor="nw-liability-amount"
-              className="text-xs font-medium text-foreground"
-            >
-              Principal Outstanding (₹)
-            </label>
-            <input
-              id="nw-liability-amount"
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              required
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.00"
-              className={`${inputClass} tabular-nums`}
-            />
-          </div>
-
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
+          </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving
-                ? "Saving..."
-                : editing
-                  ? "Save Changes"
-                  : "Add Liability"}
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
+              {isSaving ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>
+                {isSaving
+                  ? "Saving..."
+                  : editing
+                    ? "Save changes"
+                    : "Add liability"}
+              </span>
             </Button>
           </DialogFooter>
         </form>
@@ -601,6 +595,14 @@ export function SnapshotDialog({
     }
   }, [open, mode, editing]);
 
+  const previewSavings =
+    mode === "freeze" ? (summary?.savingsTotal ?? "0.00") : savingsTotal;
+  const previewFdRd =
+    mode === "freeze" ? (summary?.fdRdTotal ?? "0.00") : fdRdTotal;
+  const previewMf = mode === "freeze" ? (summary?.mfTotal ?? "0.00") : mfTotal;
+  const previewStocks =
+    mode === "freeze" ? (summary?.stocksTotal ?? "0.00") : stocksTotal;
+
   const previewGross =
     mode === "freeze"
       ? (summary?.grossAssets ?? "0.00")
@@ -615,10 +617,8 @@ export function SnapshotDialog({
       ? subtractDecimalStrings(previewNetWorth, editing.netWorth)
       : null;
 
-  const displayAmount = (val: string, prefix = "") =>
-    hideAmounts
-      ? MASK
-      : `${prefix}${formatCurrency(val, { showDecimals: false })}`;
+  const displayAmount = (val: string) =>
+    hideAmounts ? MASK : formatCurrency(val, { showDecimals: false });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -683,235 +683,283 @@ export function SnapshotDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !isSaving && onClose()}
+    >
+      <DialogContent size="lg" showClose={!isSaving}>
         <DialogHeader>
           <DialogTitle>
             {mode === "freeze"
-              ? "Freeze Monthly Snapshot"
+              ? "Freeze monthly snapshot"
               : mode === "backfill"
-                ? "Backfill Historical Snapshot"
-                : `Edit Snapshot — ${editing ? computeShortMonthLabel(editing.month) : ""}`}
+                ? "Backfill historical snapshot"
+                : `Edit snapshot · ${editing ? computeShortMonthLabel(editing.month) : ""}`}
           </DialogTitle>
           <DialogDescription>
             {mode === "freeze"
-              ? "Captures current live holdings and liabilities into a frozen row. Later balance edits will not alter this month."
+              ? "Captures current live balances into an immutable monthly row. Later edits will not alter this snapshot."
               : mode === "backfill"
-                ? "Enter historical asset-class totals directly from your sheet."
-                : "Correcting a past snapshot is recorded explicitly as manual_edit and recalculates adjacent diffs."}
+                ? "Enter historical asset-class totals from your previous sheet."
+                : "Corrections are tagged as edited and automatically recalculate adjacent monthly deltas."}
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {mode !== "edit" ? (
-            <div>
-              <label
-                htmlFor="nw-snapshot-month"
-                className="text-xs font-medium text-foreground"
-              >
-                Month
-              </label>
-              <input
-                id="nw-snapshot-month"
-                type="month"
-                required
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-                className={`${inputClass} tabular-nums`}
-              />
-            </div>
-          ) : null}
-
-          {mode === "freeze" && (summary?.staleHoldingsCount ?? 0) > 0 ? (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-700 dark:text-amber-400">
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
-                {summary?.staleHoldingsCount} holding
-                {summary?.staleHoldingsCount === 1 ? " was" : "s were"} not
-                updated in {computeShortMonthLabel(getCurrentMonthIST())}. You
-                can still freeze now, or update stale rows first to avoid
-                transfer-gap skew.
-              </span>
-            </div>
-          ) : null}
-
-          {mode !== "freeze" ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="nw-snap-savings"
-                  className="text-xs font-medium text-foreground"
-                >
-                  Savings & Cash (₹)
-                </label>
-                <input
-                  id="nw-snap-savings"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={savingsTotal}
-                  onChange={(e) => setSavingsTotal(e.target.value)}
-                  className={`${inputClass} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="nw-snap-fdrd"
-                  className="text-xs font-medium text-foreground"
-                >
-                  FD / RD (₹)
-                </label>
-                <input
-                  id="nw-snap-fdrd"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={fdRdTotal}
-                  onChange={(e) => setFdRdTotal(e.target.value)}
-                  className={`${inputClass} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="nw-snap-mf"
-                  className="text-xs font-medium text-foreground"
-                >
-                  Mutual Funds (₹)
-                </label>
-                <input
-                  id="nw-snap-mf"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={mfTotal}
-                  onChange={(e) => setMfTotal(e.target.value)}
-                  className={`${inputClass} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="nw-snap-stocks"
-                  className="text-xs font-medium text-foreground"
-                >
-                  Stocks (₹)
-                </label>
-                <input
-                  id="nw-snap-stocks"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={stocksTotal}
-                  onChange={(e) => setStocksTotal(e.target.value)}
-                  className={`${inputClass} tabular-nums`}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="nw-snap-liab"
-                  className="text-xs font-medium text-foreground"
-                >
-                  Liabilities (₹, excl. unpaid CC bills)
-                </label>
-                <input
-                  id="nw-snap-liab"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={liabilitiesTotal}
-                  onChange={(e) => setLiabilitiesTotal(e.target.value)}
-                  className={`${inputClass} tabular-nums`}
-                />
-              </div>
-            </div>
-          ) : null}
-
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-3.5 text-xs">
-            <div className="flex justify-between text-muted-foreground">
-              <span>Gross Assets</span>
-              <span className="font-medium text-foreground tabular-nums">
-                {displayAmount(previewGross)}
-              </span>
-            </div>
-            <div className="mt-1.5 flex justify-between text-muted-foreground">
-              <span>Liabilities</span>
-              <span className="font-medium text-foreground tabular-nums">
-                {hideAmounts
-                  ? MASK
-                  : `-${formatCurrency(previewLiab, { showDecimals: false })}`}
-              </span>
-            </div>
-            <div className="mt-2.5 flex justify-between border-t border-border/70 pt-2.5 text-sm font-semibold text-foreground">
-              <span>Snapshot Net Worth</span>
-              <span className="tabular-nums">
-                {displayAmount(previewNetWorth)}
-              </span>
-            </div>
-            {editDelta !== null ? (
-              <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
-                <span>
-                  Change vs previous ({displayAmount(editing?.netWorth ?? "0")})
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody>
+            <div className="overflow-hidden rounded-2xl border border-primary/25 bg-primary/6 p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+                  Snapshot net worth
                 </span>
-                <span className="font-medium text-foreground tabular-nums">
-                  {hideAmounts
-                    ? MASK
-                    : `${Number(editDelta) > 0 ? "+" : ""}${formatCurrency(editDelta, { showDecimals: false })}`}
+                {editDelta !== null && !hideAmounts ? (
+                  <span
+                    className={cn(
+                      "text-[11px] font-medium tabular-nums",
+                      Number(editDelta) > 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : Number(editDelta) < 0
+                          ? "text-destructive"
+                          : "text-muted-foreground",
+                    )}
+                  >
+                    {Number(editDelta) > 0 ? "+" : ""}
+                    {formatCurrency(editDelta, { showDecimals: false })} vs
+                    saved
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground tabular-nums sm:text-3xl">
+                {displayAmount(previewNetWorth)}
+              </p>
+
+              <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-border/60 pt-3 text-[11px] tabular-nums sm:grid-cols-3">
+                <div className="flex justify-between gap-2 text-muted-foreground">
+                  <span>Savings</span>
+                  <span className="font-medium text-foreground">
+                    {displayAmount(previewSavings)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-muted-foreground">
+                  <span>FD / RD</span>
+                  <span className="font-medium text-foreground">
+                    {displayAmount(previewFdRd)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-muted-foreground">
+                  <span>MF</span>
+                  <span className="font-medium text-foreground">
+                    {displayAmount(previewMf)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-muted-foreground">
+                  <span>Stocks</span>
+                  <span className="font-medium text-foreground">
+                    {displayAmount(previewStocks)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-muted-foreground">
+                  <span>Gross</span>
+                  <span className="font-medium text-foreground">
+                    {displayAmount(previewGross)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-muted-foreground">
+                  <span>Debt</span>
+                  <span
+                    className={cn(
+                      "font-medium",
+                      !hideAmounts && Number(previewLiab) > 0
+                        ? "text-destructive"
+                        : "text-foreground",
+                    )}
+                  >
+                    {hideAmounts
+                      ? MASK
+                      : Number(previewLiab) > 0
+                        ? `-${formatCurrency(previewLiab, { showDecimals: false })}`
+                        : "₹0"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {mode !== "edit" ? (
+              <div>
+                <label
+                  htmlFor="nw-snapshot-month"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Month
+                </label>
+                <input
+                  id="nw-snapshot-month"
+                  type="month"
+                  required
+                  value={month}
+                  onChange={(e) => setMonth(e.target.value)}
+                  className={dialogDateInputClass}
+                />
+              </div>
+            ) : null}
+
+            {mode === "freeze" && (summary?.staleHoldingsCount ?? 0) > 0 ? (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-700 dark:text-amber-400">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  {summary?.staleHoldingsCount} holding
+                  {summary?.staleHoldingsCount === 1 ? " was" : "s were"} not
+                  updated in {computeShortMonthLabel(getCurrentMonthIST())}. You
+                  can still freeze now, or update stale rows first to avoid
+                  transfer-gap skew.
                 </span>
               </div>
             ) : null}
-          </div>
 
-          <div>
-            <label
-              htmlFor="nw-snapshot-remarks"
-              className="text-xs font-medium text-foreground"
-            >
-              Remarks (optional)
-            </label>
-            <textarea
-              id="nw-snapshot-remarks"
-              rows={2}
-              maxLength={400}
-              value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
-              placeholder="e.g. Withdrew for laptop purchase; topped up expense partition"
-              className={`${inputClass} min-h-20 resize-none`}
-            />
-          </div>
+            {mode !== "freeze" ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="nw-snap-savings"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    Savings & cash
+                  </label>
+                  <CurrencyInput
+                    id="nw-snap-savings"
+                    min="0"
+                    required
+                    value={savingsTotal}
+                    onChange={(e) => setSavingsTotal(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="nw-snap-fdrd"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    FD / RD
+                  </label>
+                  <CurrencyInput
+                    id="nw-snap-fdrd"
+                    min="0"
+                    required
+                    value={fdRdTotal}
+                    onChange={(e) => setFdRdTotal(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="nw-snap-mf"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    Mutual funds
+                  </label>
+                  <CurrencyInput
+                    id="nw-snap-mf"
+                    min="0"
+                    required
+                    value={mfTotal}
+                    onChange={(e) => setMfTotal(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="nw-snap-stocks"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    Stocks
+                  </label>
+                  <CurrencyInput
+                    id="nw-snap-stocks"
+                    min="0"
+                    required
+                    value={stocksTotal}
+                    onChange={(e) => setStocksTotal(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="nw-snap-liab"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    Liabilities (excl. unpaid CC bills)
+                  </label>
+                  <CurrencyInput
+                    id="nw-snap-liab"
+                    min="0"
+                    required
+                    value={liabilitiesTotal}
+                    onChange={(e) => setLiabilitiesTotal(e.target.value)}
+                  />
+                </div>
+              </div>
+            ) : null}
 
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
+            <div>
+              <label
+                htmlFor="nw-snapshot-remarks"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Remarks (optional)
+              </label>
+              <textarea
+                id="nw-snapshot-remarks"
+                rows={2}
+                maxLength={400}
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                placeholder="e.g. Withdrew for laptop purchase; topped up expense partition"
+                className={dialogTextareaClass}
+              />
+            </div>
+
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                {error}
+              </p>
+            ) : null}
+          </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving
-                ? "Saving..."
-                : mode === "freeze"
-                  ? "Freeze Snapshot"
-                  : mode === "backfill"
-                    ? "Save Backfill"
-                    : "Save Correction"}
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
+              {isSaving ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>
+                {isSaving
+                  ? "Saving..."
+                  : mode === "freeze"
+                    ? "Freeze snapshot"
+                    : mode === "backfill"
+                      ? "Save backfill"
+                      : "Save correction"}
+              </span>
             </Button>
           </DialogFooter>
         </form>
@@ -928,11 +976,6 @@ interface FlowDialogProps {
   editing: NetWorthFlowItem | null;
   onSaved: () => void;
 }
-
-const FLOW_DIRECTION_LABELS: Record<NetWorthFlowDirection, string> = {
-  addition: "Extra Addition (+)",
-  withdrawal: "Withdrawal (−)",
-};
 
 export function FlowDialog({
   open,
@@ -1053,15 +1096,18 @@ export function FlowDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !isSaving && onClose()}
+    >
+      <DialogContent size="md" showClose={!isSaving}>
         <DialogHeader>
           <DialogTitle>
             {editing
-              ? `Edit ${isAddition ? "Addition" : "Withdrawal"}`
+              ? `Edit ${isAddition ? "addition" : "withdrawal"}`
               : isAddition
-                ? "Log Extra Addition"
-                : "Log Withdrawal"}
+                ? "Log extra addition"
+                : "Log withdrawal"}
           </DialogTitle>
           <DialogDescription>
             {isAddition
@@ -1070,193 +1116,216 @@ export function FlowDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody>
+            <div>
+              <span className="block text-xs font-medium text-muted-foreground">
+                Direction
+              </span>
+              <fieldset
+                aria-label="Flow direction"
+                className={cn(segmentTrackClass, "grid-cols-2")}
+              >
+                <button
+                  type="button"
+                  aria-pressed={isAddition}
+                  onClick={() => setDirection("addition")}
+                  className={segmentButtonClass(isAddition)}
+                >
+                  Addition (+)
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!isAddition}
+                  onClick={() => setDirection("withdrawal")}
+                  className={segmentButtonClass(!isAddition)}
+                >
+                  Withdrawal (−)
+                </button>
+              </fieldset>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="nw-flow-amount"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Amount
+                </label>
+                <CurrencyInput
+                  id="nw-flow-amount"
+                  min="0.01"
+                  required
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0.00"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="nw-flow-date"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Date
+                </label>
+                <input
+                  id="nw-flow-date"
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className={dialogDateInputClass}
+                />
+              </div>
+            </div>
+
             <div>
               <label
-                htmlFor="nw-flow-direction"
-                className="text-xs font-medium text-foreground"
+                htmlFor="nw-flow-purpose"
+                className="text-xs font-medium text-muted-foreground"
               >
-                Type
+                What for
+              </label>
+              <input
+                id="nw-flow-purpose"
+                type="text"
+                required
+                value={purpose}
+                onChange={(e) => setPurpose(e.target.value)}
+                placeholder={
+                  isAddition
+                    ? "Saved from expense partition, bonus, freelance..."
+                    : "Bought laptop, expense partition top-up..."
+                }
+                className={dialogInputClass}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="nw-flow-source"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                {isAddition ? "Added into / source" : "Source withdrawn"}
               </label>
               <Select
-                value={direction}
+                value={sourceChoice}
                 onValueChange={(val) => {
-                  if (val) setDirection(val as NetWorthFlowDirection);
+                  if (val) setSourceChoice(val);
                 }}
               >
                 <SelectTrigger
-                  id="nw-flow-direction"
-                  className={selectTriggerClass}
+                  id="nw-flow-source"
+                  className={dialogSelectTriggerClass}
                 >
-                  <SelectValue>
-                    {() => FLOW_DIRECTION_LABELS[direction]}
-                  </SelectValue>
+                  <SelectValue>{() => selectedSourceLabel}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="addition">Extra Addition (+)</SelectItem>
-                  <SelectItem value="withdrawal">Withdrawal (−)</SelectItem>
+                  {holdings.map((h) => (
+                    <SelectItem key={h.id} value={String(h.id)}>
+                      {h.institution} · {maskAccountLabel(h.instrument)} (
+                      {ASSET_CLASS_LABELS[h.assetClass]})
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="custom">
+                    Custom / External source
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
+            {sourceChoice === "custom" ? (
+              <div>
+                <label
+                  htmlFor="nw-flow-custom-source"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Custom label (masked)
+                </label>
+                <input
+                  id="nw-flow-custom-source"
+                  type="text"
+                  required
+                  value={customSourceLabel}
+                  onChange={(e) => setCustomSourceLabel(e.target.value)}
+                  placeholder="Expense leftover, External, Savings ••••1234"
+                  className={dialogInputClass}
+                />
+                {privacyWarning ? (
+                  <p className="mt-1.5 flex items-start gap-1.5 rounded-xl bg-amber-500/12 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-400">
+                    <ShieldAlert
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{privacyWarning}</span>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
             <div>
               <label
-                htmlFor="nw-flow-date"
-                className="text-xs font-medium text-foreground"
+                htmlFor="nw-flow-note"
+                className="text-xs font-medium text-muted-foreground"
               >
-                Date
+                Note (optional)
               </label>
-              <input
-                id="nw-flow-date"
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className={`${inputClass} tabular-nums`}
+              <textarea
+                id="nw-flow-note"
+                rows={2}
+                maxLength={400}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Optional context..."
+                className={dialogTextareaClass}
               />
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="nw-flow-amount"
-              className="text-xs font-medium text-foreground"
-            >
-              Amount (₹)
-            </label>
-            <input
-              id="nw-flow-amount"
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0.01"
-              required
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.00"
-              className={`${inputClass} tabular-nums`}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="nw-flow-purpose"
-              className="text-xs font-medium text-foreground"
-            >
-              What For
-            </label>
-            <input
-              id="nw-flow-purpose"
-              type="text"
-              required
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
-              placeholder={
-                isAddition
-                  ? "Saved from expense partition, bonus, freelance..."
-                  : "Bought laptop, expense partition top-up..."
-              }
-              className={inputClass}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="nw-flow-source"
-              className="text-xs font-medium text-foreground"
-            >
-              {isAddition ? "Added Into / Source" : "Source Withdrawn"}
-            </label>
-            <Select
-              value={sourceChoice}
-              onValueChange={(val) => {
-                if (val) setSourceChoice(val);
-              }}
-            >
-              <SelectTrigger id="nw-flow-source" className={selectTriggerClass}>
-                <SelectValue>{() => selectedSourceLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {holdings.map((h) => (
-                  <SelectItem key={h.id} value={String(h.id)}>
-                    {h.institution} · {maskAccountLabel(h.instrument)} (
-                    {ASSET_CLASS_LABELS[h.assetClass]})
-                  </SelectItem>
-                ))}
-                <SelectItem value="custom">Custom / External source</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {sourceChoice === "custom" ? (
-            <div>
-              <label
-                htmlFor="nw-flow-custom-source"
-                className="text-xs font-medium text-foreground"
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
               >
-                Custom Label (masked)
-              </label>
-              <input
-                id="nw-flow-custom-source"
-                type="text"
-                required
-                value={customSourceLabel}
-                onChange={(e) => setCustomSourceLabel(e.target.value)}
-                placeholder="Expense leftover, External, Savings ••••1234"
-                className={inputClass}
-              />
-              {privacyWarning ? (
-                <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">
-                  <ShieldAlert
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>{privacyWarning}</span>
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div>
-            <label
-              htmlFor="nw-flow-note"
-              className="text-xs font-medium text-foreground"
-            >
-              Note (optional)
-            </label>
-            <textarea
-              id="nw-flow-note"
-              rows={2}
-              maxLength={400}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Optional context..."
-              className={`${inputClass} min-h-20 resize-none`}
-            />
-          </div>
-
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
+                {error}
+              </p>
+            ) : null}
+          </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving
-                ? "Saving..."
-                : editing
-                  ? "Save Changes"
-                  : isAddition
-                    ? "Log Addition"
-                    : "Log Withdrawal"}
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
+              {isSaving ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>
+                {isSaving
+                  ? "Saving..."
+                  : editing
+                    ? "Save changes"
+                    : isAddition
+                      ? "Log addition"
+                      : "Log withdrawal"}
+              </span>
             </Button>
           </DialogFooter>
         </form>
@@ -1336,109 +1405,135 @@ export function SalaryHistoryDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !isSaving && onClose()}
+    >
+      <DialogContent size="md" showClose={!isSaving}>
         <DialogHeader>
           <DialogTitle>
-            {editing ? "Edit Salary Entry" : "Add Salary Entry"}
+            {editing ? "Edit salary entry" : "Add salary entry"}
           </DialogTitle>
           <DialogDescription>
-            The latest entry by effective month automatically becomes the
-            current salary used in Settings → Salary Partitions.
+            The latest entry by effective month automatically drives Settings →
+            Salary Partitions.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="nw-sal-month"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Effective from
+                </label>
+                <input
+                  id="nw-sal-month"
+                  type="month"
+                  required
+                  value={effectiveFrom}
+                  onChange={(e) => setEffectiveFrom(e.target.value)}
+                  className={dialogDateInputClass}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="nw-sal-amount"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Monthly take-home
+                </label>
+                <CurrencyInput
+                  id="nw-sal-amount"
+                  min="0.01"
+                  required
+                  value={monthlySalary}
+                  onChange={(e) => setMonthlySalary(e.target.value)}
+                  placeholder="100000"
+                />
+              </div>
+            </div>
+
             <div>
               <label
-                htmlFor="nw-sal-month"
-                className="text-xs font-medium text-foreground"
+                htmlFor="nw-sal-label"
+                className="text-xs font-medium text-muted-foreground"
               >
-                Effective From
+                Label (optional)
               </label>
               <input
-                id="nw-sal-month"
-                type="month"
-                required
-                value={effectiveFrom}
-                onChange={(e) => setEffectiveFrom(e.target.value)}
-                className={`${inputClass} tabular-nums`}
+                id="nw-sal-label"
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Appraisal 2026, Job switch, Joining..."
+                className={dialogInputClass}
               />
             </div>
 
             <div>
               <label
-                htmlFor="nw-sal-amount"
-                className="text-xs font-medium text-foreground"
+                htmlFor="nw-sal-note"
+                className="text-xs font-medium text-muted-foreground"
               >
-                Monthly Take-Home (₹)
+                Note (optional)
               </label>
-              <input
-                id="nw-sal-amount"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0.01"
-                required
-                value={monthlySalary}
-                onChange={(e) => setMonthlySalary(e.target.value)}
-                placeholder="100000"
-                className={`${inputClass} tabular-nums`}
+              <textarea
+                id="nw-sal-note"
+                rows={2}
+                maxLength={400}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Optional context..."
+                className={dialogTextareaClass}
               />
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="nw-sal-label"
-              className="text-xs font-medium text-foreground"
-            >
-              Label (optional)
-            </label>
-            <input
-              id="nw-sal-label"
-              type="text"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Appraisal 2026, Job switch, Joining..."
-              className={inputClass}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="nw-sal-note"
-              className="text-xs font-medium text-foreground"
-            >
-              Note (optional)
-            </label>
-            <textarea
-              id="nw-sal-note"
-              rows={2}
-              maxLength={400}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Optional context..."
-              className={`${inputClass} min-h-20 resize-none`}
-            />
-          </div>
-
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                {error}
+              </p>
+            ) : null}
+          </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving ? "Saving..." : editing ? "Save Changes" : "Add Salary"}
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="min-h-10 sm:min-h-9"
+            >
+              {isSaving ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>
+                {isSaving
+                  ? "Saving..."
+                  : editing
+                    ? "Save changes"
+                    : "Add salary"}
+              </span>
             </Button>
           </DialogFooter>
         </form>

@@ -1,14 +1,31 @@
 "use client";
 
-import { AlertCircle, ChevronDown, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  CurrencyInput,
+  dialogDateInputClass,
+  dialogInputClass,
+  dialogSelectTriggerClass,
+  dialogTextareaClass,
+} from "@/components/ui/dialog-fields";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { getTodayIST, isValidCalendarDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { DraftTransaction, TransactionItem } from "@/types/transactions";
@@ -57,6 +74,9 @@ const FLOW_OPTIONS: Array<{
   { value: "income", label: "Income" },
   { value: "invest", label: "Invest" },
 ];
+
+const NO_CATEGORY = "__none_cat__";
+const NO_METHOD = "__none_method__";
 
 export default function TransactionDialog({
   isOpen,
@@ -122,6 +142,19 @@ export default function TransactionDialog({
     }
   };
 
+  const selectedCategoryLabel = (() => {
+    if (!categoryId) return "No category";
+    return categories.find((c) => c.id === categoryId)?.name ?? "No category";
+  })();
+
+  const selectedMethodLabel = (() => {
+    if (!paymentMethodId) return "No method";
+    const method = paymentMethods.find((m) => m.id === paymentMethodId);
+    return method
+      ? `${method.name} (${method.kind.toUpperCase()})`
+      : "No method";
+  })();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -180,8 +213,6 @@ export default function TransactionDialog({
 
     setIsSubmitting(true);
     try {
-      const payload = normalized;
-
       const url = transaction
         ? `/api/transactions/${transaction.id}`
         : "/api/transactions";
@@ -190,7 +221,7 @@ export default function TransactionDialog({
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(normalized),
       });
 
       if (!res.ok) {
@@ -212,12 +243,12 @@ export default function TransactionDialog({
     }
   };
 
-  const fieldClass =
-    "h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
-
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => !open && !isSubmitting && onClose()}
+    >
+      <DialogContent size="lg" showClose={!isSubmitting}>
         <DialogHeader>
           <DialogTitle>
             {isEdit ? "Edit transaction" : "New transaction"}
@@ -229,288 +260,280 @@ export default function TransactionDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {errorMessage && (
-          <div
-            role="alert"
-            className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs font-medium text-destructive"
-          >
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
-              Flow
-            </span>
-            <fieldset
-              aria-label="Transaction flow"
-              className="m-0 grid grid-cols-3 gap-1 rounded-xl border-0 bg-muted p-1"
-            >
-              {FLOW_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={flow === option.value}
-                  onClick={() => setFlow(option.value)}
-                  className={cn(
-                    "cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    flow === option.value
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </fieldset>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="tx-description"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody>
+            {errorMessage ? (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs font-medium text-destructive"
               >
-                Description
-              </label>
-              <input
-                id="tx-description"
-                type="text"
-                required
-                placeholder="Swiggy, salary, SIP"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className={fieldClass}
-              />
+                <AlertCircle
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{errorMessage}</span>
+              </div>
+            ) : null}
+
+            <div>
+              <span className="block text-xs font-medium text-muted-foreground">
+                Flow
+              </span>
+              <fieldset
+                aria-label="Transaction flow"
+                className="m-0 mt-1 grid grid-cols-3 gap-1 rounded-xl border border-border/60 bg-muted/60 p-1"
+              >
+                {FLOW_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={flow === option.value}
+                    onClick={() => setFlow(option.value)}
+                    className={cn(
+                      "min-h-9 cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:min-h-8",
+                      flow === option.value
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </fieldset>
             </div>
 
-            <div>
-              <label
-                htmlFor="tx-amount"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
-              >
-                Amount
-              </label>
-              <div className="relative">
-                <span
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
-                  aria-hidden="true"
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="tx-description"
+                  className="block text-xs font-medium text-muted-foreground"
                 >
-                  ₹
-                </span>
+                  Description
+                </label>
                 <input
+                  id="tx-description"
+                  type="text"
+                  required
+                  placeholder="Swiggy, salary, SIP"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className={dialogInputClass}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="tx-amount"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Amount
+                </label>
+                <CurrencyInput
                   id="tx-amount"
-                  type="number"
-                  step="0.01"
                   required
                   placeholder="0.00"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className={cn(fieldClass, "pl-7 font-medium tabular-nums")}
                 />
               </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="tx-date"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Purchase date
+                </label>
+                <input
+                  id="tx-date"
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className={dialogDateInputClass}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="tx-ledger-month"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Budget month
+                </label>
+                <input
+                  id="tx-ledger-month"
+                  type="month"
+                  required
+                  value={ledgerMonth}
+                  onChange={(e) => setLedgerMonth(e.target.value)}
+                  className={dialogDateInputClass}
+                />
+              </div>
+            </div>
+
+            {flow === "expense" ? (
+              <div>
+                <span className="block text-xs font-medium text-muted-foreground">
+                  Expense type
+                </span>
+                <fieldset
+                  aria-label="Expense type"
+                  className="m-0 mt-1 grid grid-cols-2 gap-1 rounded-xl border border-border/60 bg-muted/60 p-1"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!isFixed}
+                    onClick={() => setIsFixed(false)}
+                    className={cn(
+                      "min-h-9 cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:min-h-8",
+                      !isFixed
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    Variable
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={isFixed}
+                    onClick={() => setIsFixed(true)}
+                    className={cn(
+                      "min-h-9 cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:min-h-8",
+                      isFixed
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    Fixed
+                  </button>
+                </fieldset>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="tx-category"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Category
+                </label>
+                <Select
+                  value={categoryId ? String(categoryId) : NO_CATEGORY}
+                  onValueChange={(val) => {
+                    if (!val || val === NO_CATEGORY) {
+                      handleCategoryChange(null);
+                    } else {
+                      handleCategoryChange(Number.parseInt(val, 10));
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    id="tx-category"
+                    className={dialogSelectTriggerClass}
+                  >
+                    <SelectValue>{() => selectedCategoryLabel}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_CATEGORY}>No category</SelectItem>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="tx-method"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Payment method
+                </label>
+                <Select
+                  value={paymentMethodId ? String(paymentMethodId) : NO_METHOD}
+                  onValueChange={(val) => {
+                    if (!val || val === NO_METHOD) {
+                      setPaymentMethodId(null);
+                    } else {
+                      setPaymentMethodId(Number.parseInt(val, 10));
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    id="tx-method"
+                    className={dialogSelectTriggerClass}
+                  >
+                    <SelectValue>{() => selectedMethodLabel}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_METHOD}>No method</SelectItem>
+                    {paymentMethods.map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.name} ({m.kind.toUpperCase()})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             <div>
               <label
-                htmlFor="tx-date"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="tx-note"
+                className="block text-xs font-medium text-muted-foreground"
               >
-                Purchase date
+                Note (optional)
               </label>
-              <input
-                id="tx-date"
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className={cn(
-                  fieldClass,
-                  "tabular-nums dark:[color-scheme:dark]",
-                )}
+              <textarea
+                id="tx-note"
+                rows={2}
+                placeholder="Receipt details or split info"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className={dialogTextareaClass}
               />
             </div>
+          </DialogBody>
 
-            <div>
-              <label
-                htmlFor="tx-ledger-month"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
-              >
-                Budget month
-              </label>
-              <input
-                id="tx-ledger-month"
-                type="month"
-                required
-                value={ledgerMonth}
-                onChange={(e) => setLedgerMonth(e.target.value)}
-                className={cn(
-                  fieldClass,
-                  "tabular-nums dark:[color-scheme:dark]",
-                )}
-              />
-            </div>
-          </div>
-
-          {flow === "expense" && (
-            <div>
-              <span className="mb-1 block text-xs font-medium text-muted-foreground">
-                Expense type
-              </span>
-              <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setIsFixed(false)}
-                  className={cn(
-                    "cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    !isFixed
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Variable
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsFixed(true)}
-                  className={cn(
-                    "cursor-pointer rounded-lg py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    isFixed
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Fixed
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="tx-category"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
-              >
-                Category
-              </label>
-              <div className="relative">
-                <select
-                  id="tx-category"
-                  value={categoryId ?? ""}
-                  onChange={(e) =>
-                    handleCategoryChange(
-                      e.target.value
-                        ? Number.parseInt(e.target.value, 10)
-                        : null,
-                    )
-                  }
-                  className={cn(
-                    fieldClass,
-                    "cursor-pointer appearance-none pr-8",
-                  )}
-                >
-                  <option value="">No category</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="tx-method"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
-              >
-                Payment method
-              </label>
-              <div className="relative">
-                <select
-                  id="tx-method"
-                  value={paymentMethodId ?? ""}
-                  onChange={(e) =>
-                    setPaymentMethodId(
-                      e.target.value
-                        ? Number.parseInt(e.target.value, 10)
-                        : null,
-                    )
-                  }
-                  className={cn(
-                    fieldClass,
-                    "cursor-pointer appearance-none pr-8",
-                  )}
-                >
-                  <option value="">No method</option>
-                  {paymentMethods.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.kind.toUpperCase()})
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="tx-note"
-              className="mb-1 block text-xs font-medium text-muted-foreground"
-            >
-              Note (optional)
-            </label>
-            <textarea
-              id="tx-note"
-              rows={2}
-              placeholder="Receipt details or split info"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-xl border border-input bg-background p-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button
+          <DialogFooter>
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
-              className="h-9 cursor-pointer rounded-xl border border-border/80 bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              disabled={isSubmitting}
+              className="min-h-10 sm:min-h-9"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={isSubmitting || !description.trim() || !amount}
-              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+              className="min-h-10 sm:min-h-9"
             >
-              {isSubmitting && (
+              {isSubmitting ? (
                 <Loader2
                   className="h-3.5 w-3.5 animate-spin"
                   aria-hidden="true"
                 />
-              )}
+              ) : null}
               <span>
                 {isSubmitting
-                  ? "Saving"
+                  ? "Saving..."
                   : isEdit
                     ? "Save changes"
                     : "Save transaction"}
               </span>
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

@@ -1,6 +1,5 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
@@ -11,14 +10,7 @@ import {
   useState,
 } from "react";
 import PageWrapper from "@/components/layout/page-wrapper";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatCurrency, getCurrentMonth } from "@/lib/formatters";
 import {
   countAllDrafts,
@@ -1083,63 +1075,22 @@ function TransactionsContent() {
         }}
       />
 
-      <Dialog
+      <ConfirmDialog
         open={deletingTransaction !== null}
-        onOpenChange={(open) => {
-          if (!open && !isDeleting) {
-            setDeletingTransaction(null);
-            setDeleteError(null);
-          }
+        title="Delete transaction"
+        description={
+          deletingTransaction
+            ? `Remove "${deletingTransaction.description}" (${formatCurrency(deletingTransaction.amount)}) from your ledger? This cannot be undone.`
+            : ""
+        }
+        errorMessage={deleteError}
+        isBusy={isDeleting}
+        onCancel={() => {
+          setDeletingTransaction(null);
+          setDeleteError(null);
         }}
-      >
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete transaction</DialogTitle>
-            <DialogDescription>
-              {deletingTransaction
-                ? `Remove "${deletingTransaction.description}" (${formatCurrency(deletingTransaction.amount)}) from your ledger? This cannot be undone.`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-
-          {deleteError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              {deleteError}
-            </p>
-          )}
-
-          <DialogFooter>
-            <button
-              type="button"
-              disabled={isDeleting}
-              onClick={() => {
-                setDeletingTransaction(null);
-                setDeleteError(null);
-              }}
-              className="h-9 cursor-pointer rounded-xl border border-border/80 bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={isDeleting}
-              onClick={handleConfirmDelete}
-              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-destructive px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              {isDeleting && (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              )}
-              <span>{isDeleting ? "Deleting" : "Delete"}</span>
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onConfirm={handleConfirmDelete}
+      />
     </PageWrapper>
   );
 }

@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import pathsConfig from "@/app/config/route-paths";
 import PageWrapper from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { computeShortMonthLabel } from "@/lib/net-worth";
 import { cn } from "@/lib/utils";
 import type {
@@ -32,7 +33,6 @@ import HoldingsSection from "./_components/holdings-section";
 import LiabilitiesSection from "./_components/liabilities-section";
 import MonthlyFlowCard from "./_components/monthly-flow-card";
 import {
-  ConfirmDialog,
   FlowDialog,
   HoldingDialog,
   LiabilityDialog,
