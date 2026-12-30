@@ -1,8 +1,17 @@
 "use client";
 
-import { AlertCircle, Check, Loader2, Plus, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  ExternalLink,
+  Loader2,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/formatters";
+import { computeShortMonthLabel } from "@/lib/net-worth";
 import { cn } from "@/lib/utils";
 import type {
   SalaryPartitionItem,
@@ -13,6 +22,12 @@ const DEFAULT_COLORS = ["#713CE9", "#10B981", "#E9713C", "#0EA5E9", "#F59E0B"];
 
 export default function SalaryPartitionsManager() {
   const [monthlySalary, setMonthlySalary] = useState("0");
+  const [salarySource, setSalarySource] = useState<
+    "salary_history" | "settings" | "none"
+  >("none");
+  const [salaryEffectiveFrom, setSalaryEffectiveFrom] = useState<string | null>(
+    null,
+  );
   const [salaryInput, setSalaryInput] = useState("");
   const [partitions, setPartitions] = useState<SalaryPartitionItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -35,6 +50,8 @@ export default function SalaryPartitionsManager() {
       if (!res.ok) throw new Error("Could not load salary partitions.");
       const data = (await res.json()) as SalarySettingsResponse;
       setMonthlySalary(data.monthlySalary);
+      setSalarySource(data.salarySource ?? "settings");
+      setSalaryEffectiveFrom(data.effectiveFrom ?? null);
       setSalaryInput(
         Number.parseFloat(data.monthlySalary) > 0
           ? String(Number.parseFloat(data.monthlySalary))
@@ -81,6 +98,9 @@ export default function SalaryPartitionsManager() {
         const data = (await res.json().catch(() => null)) as {
           error?: string;
         } | null;
+        if (res.status === 409) {
+          await fetchSettings();
+        }
         throw new Error(data?.error || "Could not save salary.");
       }
       const updated = (await res.json()) as { monthlySalary: string };
@@ -245,41 +265,67 @@ export default function SalaryPartitionsManager() {
             </p>
           </div>
 
-          <form onSubmit={handleSaveSalary} className="flex items-center gap-2">
-            <div className="relative w-40">
-              <span
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
-                aria-hidden="true"
+          {salarySource === "salary_history" ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="text-right">
+                <p className="font-mono text-base font-bold text-foreground tabular-nums">
+                  {formatCurrency(salaryNum, { showDecimals: false })}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Synced from Net Worth
+                  {salaryEffectiveFrom
+                    ? ` · ${computeShortMonthLabel(salaryEffectiveFrom)}`
+                    : ""}
+                </p>
+              </div>
+              <Link
+                href="/net-worth#salary-history"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border/80 bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-9"
               >
-                ₹
-              </span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                aria-label="Monthly salary in rupees"
-                placeholder="100000"
-                value={salaryInput}
-                onChange={(e) => setSalaryInput(e.target.value)}
-                className="h-9 w-full rounded-xl border border-input bg-background pl-7 pr-3 text-right text-xs font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-              />
+                <span>Manage in Net Worth</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
             </div>
-            <button
-              type="submit"
-              disabled={isSavingSalary}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+          ) : (
+            <form
+              onSubmit={handleSaveSalary}
+              className="flex items-center gap-2"
             >
-              {isSavingSalary ? (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
+              <div className="relative w-40">
+                <span
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
                   aria-hidden="true"
+                >
+                  ₹
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  aria-label="Monthly salary in rupees"
+                  placeholder="100000"
+                  value={salaryInput}
+                  onChange={(e) => setSalaryInput(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-input bg-background pl-7 pr-3 text-right text-xs font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:h-9"
                 />
-              ) : savedSalaryTick ? (
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : null}
-              <span>{savedSalaryTick ? "Saved" : "Save"}</span>
-            </button>
-          </form>
+              </div>
+              <button
+                type="submit"
+                disabled={isSavingSalary}
+                className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50 sm:h-9"
+              >
+                {isSavingSalary ? (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : savedSalaryTick ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : null}
+                <span>{savedSalaryTick ? "Saved" : "Save"}</span>
+              </button>
+            </form>
+          )}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border/50 pt-3 text-xs tabular-nums">
@@ -380,7 +426,7 @@ export default function SalaryPartitionsManager() {
                             isExpensePartition: true,
                           })
                         }
-                        className="h-7 cursor-pointer rounded-lg border border-border/80 bg-background px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                        className="h-11 cursor-pointer rounded-lg border border-border/80 bg-background px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-7"
                       >
                         Use for Transactions
                       </button>
@@ -391,7 +437,7 @@ export default function SalaryPartitionsManager() {
                       disabled={mutatingId === partition.id}
                       aria-label={`Delete ${partition.name}`}
                       onClick={() => handleDeletePartition(partition.id)}
-                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                      className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-8 sm:w-8"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>

@@ -19,6 +19,7 @@ const navigationItems = [
   { label: "Dashboard", href: pathsConfig.main.dashboard },
   { label: "Transactions", href: pathsConfig.main.transactions },
   { label: "Cards", href: pathsConfig.main.cards },
+  { label: "Net Worth", href: pathsConfig.main.netWorth },
   { label: "Goals", href: pathsConfig.main.goals },
   { label: "Reports", href: pathsConfig.main.reports },
   { label: "Settings", href: pathsConfig.main.settings },

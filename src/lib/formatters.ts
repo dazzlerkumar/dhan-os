@@ -7,17 +7,18 @@ export function formatCurrency(
 ): string {
   if (value === null || value === undefined) return "₹0";
   const num = typeof value === "string" ? Number.parseFloat(value) : value;
-  if (Number.isNaN(num)) return "₹0";
+  if (!Number.isFinite(num)) return "₹0";
 
   const showDecimals = options?.showDecimals ?? true;
   const currencySymbol = options?.currency ?? "₹";
 
+  const abs = Math.abs(num);
   const formatted = new Intl.NumberFormat("en-IN", {
     minimumFractionDigits: showDecimals ? 2 : 0,
     maximumFractionDigits: showDecimals ? 2 : 0,
-  }).format(num);
+  }).format(abs);
 
-  return `${currencySymbol}${formatted}`;
+  return `${num < 0 ? "-" : ""}${currencySymbol}${formatted}`;
 }
 
 export function formatMonthDisplay(monthStr: string): string {

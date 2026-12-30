@@ -32,6 +32,16 @@ export const assetClassEnum = pgEnum("asset_class", [
   "mutual_fund",
   "stock",
 ]);
+export const liabilityKindEnum = pgEnum("liability_kind", ["loan", "other"]);
+export const snapshotSourceEnum = pgEnum("snapshot_source", [
+  "live_freeze",
+  "backfill",
+  "manual_edit",
+]);
+export const netWorthFlowDirectionEnum = pgEnum("net_worth_flow_direction", [
+  "addition",
+  "withdrawal",
+]);
 export const txSourceEnum = pgEnum("tx_source", ["web", "shortcut"]);
 
 // ────────────────────────────────────────────────────────────
@@ -196,39 +206,167 @@ export type NewRecurringTemplate = typeof recurringTemplates.$inferInsert;
 
 // ────────────────────────────────────────────────────────────
 // Holdings
-// Current balance per account/instrument, grouped by asset class —
-// direct match for your sheet's SAVINGS ACC / FD-RD / MF / STOCKS
-// blocks. This is manually updated by design; there's no bank sync,
-// so `updatedAt` is the "last time I typed this in" timestamp.
+// Current balance per account/instrument, grouped by asset class.
+// Use masked/last-4 labels (e.g. "••••4821") or nicknames only —
+// never store full bank account, folio, demat, or PAN numbers.
 // ────────────────────────────────────────────────────────────
 
-export const holdings = pgTable("holdings", {
-  id: serial("id").primaryKey(),
-  assetClass: assetClassEnum("asset_class").notNull(),
-  institution: text("institution").notNull(), // "HDFC", "Zerodha", "Nippon India"
-  instrument: text("instrument").notNull(), // account no. / fund name / ticker
-  amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+export const holdings = pgTable(
+  "holdings",
+  {
+    id: serial("id").primaryKey(),
+    assetClass: assetClassEnum("asset_class").notNull(),
+    institution: text("institution").notNull(),
+    instrument: text("instrument").notNull(),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    monthlySip: numeric("monthly_sip", { precision: 14, scale: 2 }),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    amountNonNegative: check(
+      "holdings_amount_non_negative",
+      sql`${t.amount} >= 0`,
+    ),
+    monthlySipNonNegative: check(
+      "holdings_monthly_sip_non_negative",
+      sql`${t.monthlySip} IS NULL OR ${t.monthlySip} >= 0`,
+    ),
+  }),
+);
+
+export type Holding = typeof holdings.$inferSelect;
+export type NewHolding = typeof holdings.$inferInsert;
+
+export const liabilities = pgTable(
+  "liabilities",
+  {
+    id: serial("id").primaryKey(),
+    kind: liabilityKindEnum("kind").notNull().default("loan"),
+    institution: text("institution").notNull(),
+    label: text("label").notNull(),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    amountNonNegative: check(
+      "liabilities_amount_non_negative",
+      sql`${t.amount} >= 0`,
+    ),
+  }),
+);
+
+export type Liability = typeof liabilities.$inferSelect;
+export type NewLiability = typeof liabilities.$inferInsert;
 
 // ────────────────────────────────────────────────────────────
 // Net Worth Snapshots
-// A frozen monthly rollup — matches your sheet's Month/Growth/Diff
-// table. Stored rather than always-live so August's ₹770,204 doesn't
-// silently change if you later correct a holding's value. `diff`
-// isn't stored — it's just this row's total minus the previous row's,
-// computed at query time.
+// Frozen monthly rollups decoupled from live holdings so past
+// totals never drift when balances are updated later.
+// `total` stores gross assets; `netWorth = total - liabilitiesTotal`.
 // ────────────────────────────────────────────────────────────
 
-export const netWorthSnapshots = pgTable("net_worth_snapshots", {
-  id: serial("id").primaryKey(),
-  month: date("month").notNull().unique(), // first of month
-  savingsTotal: numeric("savings_total", { precision: 14, scale: 2 }).notNull(),
-  fdRdTotal: numeric("fd_rd_total", { precision: 14, scale: 2 }).notNull(),
-  mfTotal: numeric("mf_total", { precision: 14, scale: 2 }).notNull(),
-  stocksTotal: numeric("stocks_total", { precision: 14, scale: 2 }).notNull(),
-  total: numeric("total", { precision: 14, scale: 2 }).notNull(),
-});
+export const netWorthSnapshots = pgTable(
+  "net_worth_snapshots",
+  {
+    id: serial("id").primaryKey(),
+    month: date("month").notNull().unique(),
+    savingsTotal: numeric("savings_total", {
+      precision: 14,
+      scale: 2,
+    }).notNull(),
+    fdRdTotal: numeric("fd_rd_total", { precision: 14, scale: 2 }).notNull(),
+    mfTotal: numeric("mf_total", { precision: 14, scale: 2 }).notNull(),
+    stocksTotal: numeric("stocks_total", { precision: 14, scale: 2 }).notNull(),
+    total: numeric("total", { precision: 14, scale: 2 }).notNull(),
+    liabilitiesTotal: numeric("liabilities_total", { precision: 14, scale: 2 })
+      .notNull()
+      .default("0"),
+    netWorth: numeric("net_worth", { precision: 14, scale: 2 })
+      .notNull()
+      .default("0"),
+    remarks: text("remarks"),
+    source: snapshotSourceEnum("source").notNull().default("live_freeze"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    monthFirstOfMonth: check(
+      "nw_snapshots_month_first_day",
+      sql`EXTRACT(DAY FROM ${t.month}) = 1`,
+    ),
+    grossTotalMatchesSum: check(
+      "nw_snapshots_total_matches_sum",
+      sql`${t.total} = ${t.savingsTotal} + ${t.fdRdTotal} + ${t.mfTotal} + ${t.stocksTotal}`,
+    ),
+    liabilitiesNonNegative: check(
+      "nw_snapshots_liabilities_non_negative",
+      sql`${t.liabilitiesTotal} >= 0`,
+    ),
+    netWorthMatchesDiff: check(
+      "nw_snapshots_net_worth_matches_diff",
+      sql`${t.netWorth} = ${t.total} - ${t.liabilitiesTotal}`,
+    ),
+  }),
+);
+
+export type NetWorthSnapshot = typeof netWorthSnapshots.$inferSelect;
+export type NewNetWorthSnapshot = typeof netWorthSnapshots.$inferInsert;
+
+export const netWorthFlows = pgTable(
+  "net_worth_flows",
+  {
+    id: serial("id").primaryKey(),
+    date: date("date").notNull(),
+    direction: netWorthFlowDirectionEnum("direction")
+      .notNull()
+      .default("withdrawal"),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    purpose: text("purpose").notNull(),
+    holdingId: integer("holding_id").references(() => holdings.id, {
+      onDelete: "set null",
+    }),
+    sourceLabel: text("source_label").notNull(),
+    assetClass: assetClassEnum("asset_class"),
+    note: text("note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    amountPositive: check("nw_flows_amount_positive", sql`${t.amount} > 0`),
+    dateIdx: index("nw_flows_date_idx").on(t.date),
+  }),
+);
+
+export type NetWorthFlow = typeof netWorthFlows.$inferSelect;
+export type NewNetWorthFlow = typeof netWorthFlows.$inferInsert;
+
+export const salaryHistory = pgTable(
+  "salary_history",
+  {
+    id: serial("id").primaryKey(),
+    effectiveFrom: date("effective_from").notNull().unique(),
+    monthlySalary: numeric("monthly_salary", {
+      precision: 14,
+      scale: 2,
+    }).notNull(),
+    label: text("label"),
+    note: text("note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    effectiveFirstDay: check(
+      "salary_history_effective_first_day",
+      sql`EXTRACT(DAY FROM ${t.effectiveFrom}) = 1`,
+    ),
+    salaryPositive: check(
+      "salary_history_amount_positive",
+      sql`${t.monthlySalary} > 0`,
+    ),
+  }),
+);
+
+export type SalaryHistoryRecord = typeof salaryHistory.$inferSelect;
+export type NewSalaryHistoryRecord = typeof salaryHistory.$inferInsert;
 
 // ────────────────────────────────────────────────────────────
 // Goals (phase 2 — net-new, no equivalent in the sheet)

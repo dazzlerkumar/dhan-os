@@ -57,6 +57,13 @@
       "when": 1798534848443,
       "tag": "0007_red_donald_blake",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798650009865,
+      "tag": "0008_lucky_jamie_braddock",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,10 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { salaryPartitions, salarySettings } from "@/db/schema";
+import { salaryHistory, salaryPartitions, salarySettings } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { parseDecimalToPaise } from "@/lib/net-worth";
+import { getEffectiveMonthStart } from "@/lib/salary-sync";
 import {
   createSalaryPartitionSchema,
   updateSalarySettingsSchema,
@@ -20,28 +22,48 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [settingsRow] = await db
-    .select({ monthlySalary: salarySettings.monthlySalary })
-    .from(salarySettings)
-    .where(eq(salarySettings.singleton, true))
-    .limit(1);
+  const currentMonthStart = getEffectiveMonthStart();
+  const [[latestHistory], [settingsRow], partitions] = await Promise.all([
+    db
+      .select({
+        monthlySalary: salaryHistory.monthlySalary,
+        effectiveFrom: salaryHistory.effectiveFrom,
+      })
+      .from(salaryHistory)
+      .where(lte(salaryHistory.effectiveFrom, currentMonthStart))
+      .orderBy(desc(salaryHistory.effectiveFrom))
+      .limit(1),
+    db
+      .select({ monthlySalary: salarySettings.monthlySalary })
+      .from(salarySettings)
+      .where(eq(salarySettings.singleton, true))
+      .limit(1),
+    db
+      .select({
+        id: salaryPartitions.id,
+        name: salaryPartitions.name,
+        amount: salaryPartitions.amount,
+        isExpensePartition: salaryPartitions.isExpensePartition,
+        color: salaryPartitions.color,
+        sortOrder: salaryPartitions.sortOrder,
+        active: salaryPartitions.active,
+      })
+      .from(salaryPartitions)
+      .orderBy(asc(salaryPartitions.sortOrder), asc(salaryPartitions.id)),
+  ]);
 
-  const partitions = await db
-    .select({
-      id: salaryPartitions.id,
-      name: salaryPartitions.name,
-      amount: salaryPartitions.amount,
-      isExpensePartition: salaryPartitions.isExpensePartition,
-      color: salaryPartitions.color,
-      sortOrder: salaryPartitions.sortOrder,
-      active: salaryPartitions.active,
-    })
-    .from(salaryPartitions)
-    .orderBy(asc(salaryPartitions.sortOrder), asc(salaryPartitions.id));
+  const fallbackSalary = settingsRow?.monthlySalary ?? "0.00";
+  const salarySource = latestHistory
+    ? "salary_history"
+    : parseDecimalToPaise(fallbackSalary) > BigInt(0)
+      ? "settings"
+      : "none";
 
   return NextResponse.json(
     {
-      monthlySalary: settingsRow?.monthlySalary ?? "0.00",
+      monthlySalary: latestHistory?.monthlySalary ?? fallbackSalary,
+      salarySource,
+      effectiveFrom: latestHistory?.effectiveFrom ?? null,
       partitions,
     },
     { status: 200 },
@@ -72,6 +94,22 @@ export async function PATCH(request: Request) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Validation failed" },
       { status: 400 },
+    );
+  }
+
+  const [managedSalary] = await db
+    .select({ id: salaryHistory.id })
+    .from(salaryHistory)
+    .where(lte(salaryHistory.effectiveFrom, getEffectiveMonthStart()))
+    .limit(1);
+
+  if (managedSalary) {
+    return NextResponse.json(
+      {
+        error:
+          "Monthly salary is managed in Net Worth → Salary History. Update it there instead.",
+      },
+      { status: 409 },
     );
   }
 

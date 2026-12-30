@@ -54,6 +54,8 @@ export interface SalaryPartitionItem {
 
 export interface SalarySettingsResponse {
   monthlySalary: string;
+  salarySource?: "salary_history" | "settings" | "none";
+  effectiveFrom?: string | null;
   partitions: SalaryPartitionItem[];
 }
 

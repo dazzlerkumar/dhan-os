@@ -7,6 +7,7 @@ interface PathsConfig {
     dashboard: string;
     transactions: string;
     cards: string;
+    netWorth: string;
     goals: string;
     reports: string;
     notifications: string;
@@ -23,6 +24,7 @@ const pathsConfig: PathsConfig = {
     dashboard: "/",
     transactions: "/transactions",
     cards: "/cards",
+    netWorth: "/net-worth",
     goals: "/goals",
     reports: "/reports",
     notifications: "/notifications",
