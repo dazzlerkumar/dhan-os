@@ -142,7 +142,7 @@ export default function ActionQueueCard({
                 <Repeat className="h-3 w-3 text-primary" aria-hidden="true" />
                 <span>Unlogged Recurring ({unlogged.length})</span>
               </div>
-              <ul className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-background/40">
+              <ul className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-muted/30">
                 {unlogged.map((item) => {
                   const hasAmount =
                     item.amount !== null && Number.parseFloat(item.amount) > 0;
@@ -207,7 +207,7 @@ export default function ActionQueueCard({
                 />
                 <span>Pending Card Statements ({pendingCards.length})</span>
               </div>
-              <ul className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-background/40">
+              <ul className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-muted/30">
                 {pendingCards.map((card) => (
                   <li
                     key={card.id}
