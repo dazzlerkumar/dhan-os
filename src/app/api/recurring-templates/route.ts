@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, paymentMethods, recurringTemplates } from "@/db/schema";
+import {
+  categories,
+  paymentMethods,
+  recurringTemplates,
+  transactions,
+} from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { parseMonthRange } from "@/lib/validations/transaction";
 
-export async function GET() {
+export async function GET(request: Request) {
   let session: unknown;
   try {
     session = await getSession();
@@ -16,30 +22,69 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const templates = await db
-    .select({
-      id: recurringTemplates.id,
-      description: recurringTemplates.description,
-      amount: recurringTemplates.amount,
-      categoryId: recurringTemplates.categoryId,
-      categoryName: categories.name,
-      categoryColor: categories.color,
-      paymentMethodId: recurringTemplates.paymentMethodId,
-      paymentMethodName: paymentMethods.name,
-      isFixed: recurringTemplates.isFixed,
-      dayOfMonth: recurringTemplates.dayOfMonth,
-      active: recurringTemplates.active,
-    })
-    .from(recurringTemplates)
-    .leftJoin(categories, eq(recurringTemplates.categoryId, categories.id))
-    .leftJoin(
-      paymentMethods,
-      eq(recurringTemplates.paymentMethodId, paymentMethods.id),
-    )
-    .where(eq(recurringTemplates.active, true))
-    .orderBy(asc(recurringTemplates.dayOfMonth), asc(recurringTemplates.id));
+  const { searchParams } = new URL(request.url);
+  const month = searchParams.get("month");
 
-  return NextResponse.json(templates, { status: 200 });
+  if (month !== null && !parseMonthRange(month)) {
+    return NextResponse.json(
+      { error: "Invalid month format. Expected YYYY-MM" },
+      { status: 400 },
+    );
+  }
+
+  const [templates, loggedRows] = await Promise.all([
+    db
+      .select({
+        id: recurringTemplates.id,
+        description: recurringTemplates.description,
+        amount: recurringTemplates.amount,
+        categoryId: recurringTemplates.categoryId,
+        categoryName: categories.name,
+        categoryColor: categories.color,
+        paymentMethodId: recurringTemplates.paymentMethodId,
+        paymentMethodName: paymentMethods.name,
+        isFixed: recurringTemplates.isFixed,
+        dayOfMonth: recurringTemplates.dayOfMonth,
+        active: recurringTemplates.active,
+      })
+      .from(recurringTemplates)
+      .leftJoin(categories, eq(recurringTemplates.categoryId, categories.id))
+      .leftJoin(
+        paymentMethods,
+        eq(recurringTemplates.paymentMethodId, paymentMethods.id),
+      )
+      .where(eq(recurringTemplates.active, true))
+      .orderBy(asc(recurringTemplates.dayOfMonth), asc(recurringTemplates.id)),
+    month
+      ? db
+          .selectDistinct({
+            templateId: transactions.recurringTemplateId,
+          })
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.ledgerMonth, month),
+              isNotNull(transactions.recurringTemplateId),
+            ),
+          )
+      : Promise.resolve(null),
+  ]);
+
+  if (loggedRows === null) {
+    return NextResponse.json(templates, { status: 200 });
+  }
+
+  const loggedSet = new Set<number>();
+  for (const row of loggedRows) {
+    if (row.templateId !== null) loggedSet.add(row.templateId);
+  }
+
+  const enriched = templates.map((template) => ({
+    ...template,
+    loggedInMonth: loggedSet.has(template.id),
+  }));
+
+  return NextResponse.json(enriched, { status: 200 });
 }
 
 export async function POST(request: Request) {

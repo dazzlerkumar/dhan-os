@@ -131,3 +131,38 @@ export interface BatchTransactionsResponse {
   created: BatchCreatedItem[];
   errors: BatchTransactionError[];
 }
+
+export interface CashflowTrendPoint {
+  month: string;
+  label: string;
+  basePartition: string;
+  extraIncome: string;
+  available: string;
+  fixedExpenses: string;
+  variableExpenses: string;
+  totalExpenses: string;
+  investTotal: string;
+  cashbacks: string;
+  remaining: string;
+}
+
+export interface CashflowTrendResponse {
+  endMonth: string;
+  months: number;
+  points: CashflowTrendPoint[];
+}
+
+export interface RecurringTemplateItem {
+  id: number;
+  description: string;
+  amount: string | null;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryColor: string | null;
+  paymentMethodId: number | null;
+  paymentMethodName: string | null;
+  isFixed: boolean;
+  dayOfMonth: number | null;
+  active: boolean;
+  loggedInMonth?: boolean;
+}

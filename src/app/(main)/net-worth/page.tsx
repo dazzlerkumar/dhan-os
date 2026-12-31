@@ -52,7 +52,8 @@ interface PendingDelete {
   description: string;
 }
 
-const HIDE_AMOUNTS_KEY = "dhan-os:net-worth:hide-amounts";
+const HIDE_AMOUNTS_KEY = "dhan-os:hide-amounts";
+const LEGACY_HIDE_AMOUNTS_KEY = "dhan-os:net-worth:hide-amounts";
 
 export default function NetWorthPage() {
   const [summary, setSummary] = useState<NetWorthSummary | null>(null);
@@ -102,7 +103,9 @@ export default function NetWorthPage() {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(HIDE_AMOUNTS_KEY);
+      const saved =
+        window.localStorage.getItem(HIDE_AMOUNTS_KEY) ??
+        window.localStorage.getItem(LEGACY_HIDE_AMOUNTS_KEY);
       if (saved === "true") setHideAmounts(true);
     } catch {}
     if (window.location.hash === "#salary-history") {
