@@ -498,7 +498,14 @@ export default function TransactionTable({
                   >
                     <TableCell className="max-w-[260px] py-3 pl-4 sm:max-w-[300px] sm:pl-5">
                       <div className="flex items-center gap-2">
-                        <p className="truncate text-[13.5px] font-medium text-foreground">
+                        <p
+                          className="truncate text-[13.5px] font-medium text-foreground"
+                          style={
+                            category?.color
+                              ? { color: category.color }
+                              : undefined
+                          }
+                        >
                           {item.description}
                         </p>
                         {isDraft && (
