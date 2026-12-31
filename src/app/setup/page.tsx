@@ -13,12 +13,19 @@ export default async function SetupPage() {
     redirect(session ? pathsConfig.main.dashboard : pathsConfig.auth.login);
   }
 
+  const configuredSecret = Boolean(process.env.SETUP_SECRET?.trim());
+  const setupDisabled =
+    process.env.NODE_ENV === "production" && !configuredSecret;
+
   return (
     <AuthShell
       title="Set up your instance"
       description="Create the single admin account for this Dhan OS instance."
     >
-      <SetupForm />
+      <SetupForm
+        requiresSetupSecret={configuredSecret}
+        setupDisabled={setupDisabled}
+      />
     </AuthShell>
   );
 }

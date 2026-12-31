@@ -20,6 +20,12 @@ function pruneExpired(now: number): void {
       buckets.delete(key);
     }
   }
+  if (buckets.size >= MAX_BUCKETS) {
+    const oldestKey = buckets.keys().next().value;
+    if (oldestKey !== undefined) {
+      buckets.delete(oldestKey);
+    }
+  }
 }
 
 export function checkRateLimit(
@@ -49,16 +55,35 @@ export function checkRateLimit(
 }
 
 export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) {
-      return first;
-    }
+  const vercelForwarded = request.headers
+    .get("x-vercel-forwarded-for")
+    ?.split(",")[0]
+    ?.trim();
+  if (vercelForwarded) {
+    return vercelForwarded;
   }
+
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) {
+    return cfIp;
+  }
+
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp) {
     return realIp;
   }
+
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const parts = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) {
+      return rightmost;
+    }
+  }
+
   return "unknown";
 }

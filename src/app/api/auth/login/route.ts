@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
@@ -9,7 +9,11 @@ import {
   setSessionCookie,
 } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validations/auth";
+
+const LOGIN_IP_LIMIT = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 const DUMMY_PASSWORD_HASH =
   "scrypt$00000000000000000000000000000000$" +
@@ -17,6 +21,22 @@ const DUMMY_PASSWORD_HASH =
   "0000000000000000000000000000000000000000000000000000000000000000";
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const ipLimit = checkRateLimit(
+    `login:ip:${ip}`,
+    LOGIN_IP_LIMIT,
+    LOGIN_WINDOW_MS,
+  );
+  if (!ipLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many sign-in attempts. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(ipLimit.retryAfterSeconds) },
+      },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -75,24 +95,22 @@ export async function POST(request: Request) {
     );
 
     if (!isValid) {
-      const baseAttempts =
-        user.lockedUntil && user.lockedUntil <= now ? 0 : user.failedAttempts;
-      const nextAttempts = baseAttempts + 1;
-      const shouldLock = nextAttempts >= MAX_FAILED_ATTEMPTS;
-      const lockedUntil = shouldLock
-        ? new Date(now.getTime() + LOCKOUT_DURATION_MS)
-        : null;
-
-      await db
+      const nowIso = now.toISOString();
+      const lockUntilIso = new Date(
+        now.getTime() + LOCKOUT_DURATION_MS,
+      ).toISOString();
+      const nextAttemptsExpr = sql<number>`CASE WHEN ${users.lockedUntil} IS NOT NULL AND ${users.lockedUntil} <= ${nowIso}::timestamp THEN 1 ELSE ${users.failedAttempts} + 1 END`;
+      const [updated] = await db
         .update(users)
         .set({
-          failedAttempts: nextAttempts,
-          lockedUntil,
+          failedAttempts: nextAttemptsExpr,
+          lockedUntil: sql<Date | null>`CASE WHEN (${nextAttemptsExpr}) >= ${MAX_FAILED_ATTEMPTS} THEN ${lockUntilIso}::timestamp ELSE NULL END`,
           updatedAt: now,
         })
-        .where(eq(users.id, user.id));
+        .where(eq(users.id, user.id))
+        .returning({ lockedUntil: users.lockedUntil });
 
-      if (shouldLock) {
+      if (updated?.lockedUntil && updated.lockedUntil > now) {
         return NextResponse.json(
           {
             error: "Too many failed attempts. Try again in 15 minutes.",

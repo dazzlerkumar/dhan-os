@@ -1,9 +1,20 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { createSession, hasAdminUser, setSessionCookie } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { setupSchema } from "@/lib/validations/auth";
+
+const SETUP_IP_LIMIT = 5;
+const SETUP_WINDOW_MS = 15 * 60 * 1000;
+
+function matchesSecret(provided: string, expected: string): boolean {
+  const providedDigest = createHash("sha256").update(provided).digest();
+  const expectedDigest = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
+}
 
 function isUniqueViolation(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
@@ -19,6 +30,30 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const ipLimit = checkRateLimit(
+    `setup:ip:${ip}`,
+    SETUP_IP_LIMIT,
+    SETUP_WINDOW_MS,
+  );
+  if (!ipLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many setup attempts. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(ipLimit.retryAfterSeconds) },
+      },
+    );
+  }
+
+  const configuredSecret = process.env.SETUP_SECRET?.trim() || "";
+  if (process.env.NODE_ENV === "production" && !configuredSecret) {
+    return NextResponse.json(
+      { error: "Setup is disabled until SETUP_SECRET is configured." },
+      { status: 503 },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -30,6 +65,16 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     const message = parsed.error.issues[0]?.message || "Validation failed";
     return NextResponse.json({ error: message }, { status: 400 });
+  }
+
+  if (configuredSecret) {
+    const providedSecret = parsed.data.setupSecret ?? "";
+    if (!providedSecret || !matchesSecret(providedSecret, configuredSecret)) {
+      return NextResponse.json(
+        { error: "Invalid setup secret." },
+        { status: 403 },
+      );
+    }
   }
 
   try {

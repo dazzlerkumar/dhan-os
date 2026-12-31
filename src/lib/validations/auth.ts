@@ -19,6 +19,7 @@ export const setupSchema = z.object({
     .string()
     .min(10, "Password must be at least 10 characters")
     .max(128, "Password must be at most 128 characters"),
+  setupSecret: z.string().trim().max(256).optional(),
 });
 
 export const setupFormSchema = setupSchema

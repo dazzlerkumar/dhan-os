@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { getCurrentCycleInfo } from "@/lib/cards";
+import { escapeLikePattern } from "@/lib/utils";
 import type { CardListItem, CardStatementSummary } from "@/types/cards";
 
 export async function GET(request: Request) {
@@ -32,8 +33,9 @@ export async function GET(request: Request) {
   }
 
   const searchParam = searchParams.get("search");
-  if (searchParam?.trim()) {
-    const term = `%${searchParam.trim()}%`;
+  const trimmedSearch = searchParam?.trim().slice(0, 100);
+  if (trimmedSearch) {
+    const term = `%${escapeLikePattern(trimmedSearch)}%`;
     const searchFilter = or(
       ilike(paymentMethods.name, term),
       ilike(paymentMethods.issuer, term),

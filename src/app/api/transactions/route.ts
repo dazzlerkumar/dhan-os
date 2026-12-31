@@ -9,6 +9,7 @@ import {
 } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { computeLedgerMonth } from "@/lib/cards";
+import { escapeLikePattern } from "@/lib/utils";
 import {
   MAX_TRANSACTIONS_LIMIT,
   createTransactionSchema,
@@ -95,8 +96,11 @@ export async function GET(request: Request) {
   }
 
   const searchParam = searchParams.get("search");
-  if (searchParam?.trim()) {
-    conditions.push(ilike(transactions.description, `%${searchParam.trim()}%`));
+  const trimmedSearch = searchParam?.trim().slice(0, 100);
+  if (trimmedSearch) {
+    conditions.push(
+      ilike(transactions.description, `%${escapeLikePattern(trimmedSearch)}%`),
+    );
   }
 
   const whereClause = and(...conditions);
@@ -249,7 +253,7 @@ export async function POST(request: Request) {
         paymentMethodId: data.paymentMethodId ?? null,
         recurringTemplateId: data.recurringTemplateId ?? null,
         note: data.note ?? null,
-        source: data.source,
+        source: "web",
       })
       .returning();
 

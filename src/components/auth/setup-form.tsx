@@ -7,11 +7,20 @@ import pathsConfig from "@/app/config/route-paths";
 import { Button } from "@/components/ui/button";
 import { setupFormSchema } from "@/lib/validations/auth";
 
-export default function SetupForm() {
+interface SetupFormProps {
+  requiresSetupSecret: boolean;
+  setupDisabled: boolean;
+}
+
+export default function SetupForm({
+  requiresSetupSecret,
+  setupDisabled,
+}: SetupFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [setupSecret, setSetupSecret] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,13 +29,23 @@ export default function SetupForm() {
     e.preventDefault();
     setErrorMessage(null);
 
+    if (setupDisabled) {
+      return;
+    }
+
     const parsed = setupFormSchema.safeParse({
       email,
       password,
       confirmPassword,
+      setupSecret: requiresSetupSecret ? setupSecret : undefined,
     });
     if (!parsed.success) {
       setErrorMessage(parsed.error.issues[0]?.message || "Invalid input");
+      return;
+    }
+
+    if (requiresSetupSecret && !setupSecret.trim()) {
+      setErrorMessage("Setup secret is required");
       return;
     }
 
@@ -38,6 +57,7 @@ export default function SetupForm() {
         body: JSON.stringify({
           email: parsed.data.email,
           password: parsed.data.password,
+          ...(requiresSetupSecret ? { setupSecret: setupSecret.trim() } : {}),
         }),
       });
 
@@ -63,6 +83,21 @@ export default function SetupForm() {
       setIsSubmitting(false);
     }
   };
+
+  if (setupDisabled) {
+    return (
+      <div
+        role="alert"
+        className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+      >
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>
+          Setup is locked in production until SETUP_SECRET is configured on the
+          server.
+        </span>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -155,6 +190,29 @@ export default function SetupForm() {
           className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50"
         />
       </div>
+
+      {requiresSetupSecret && (
+        <div className="space-y-1.5">
+          <label
+            htmlFor="setup-secret"
+            className="block text-sm font-medium text-foreground"
+          >
+            Setup secret
+          </label>
+          <input
+            id="setup-secret"
+            name="setupSecret"
+            type="password"
+            autoComplete="off"
+            required
+            value={setupSecret}
+            onChange={(e) => setSetupSecret(e.target.value)}
+            disabled={isSubmitting}
+            placeholder="Enter server SETUP_SECRET"
+            className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50"
+          />
+        </div>
+      )}
 
       <Button
         type="submit"

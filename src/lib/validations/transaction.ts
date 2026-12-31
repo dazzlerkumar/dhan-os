@@ -22,15 +22,22 @@ export const createTransactionSchema = z.object({
     .string()
     .regex(dateRegex, "Date must be a valid date in YYYY-MM-DD format"),
   ledgerMonth: ledgerMonthSchema.optional(),
-  description: z.string().trim().min(1, "Description is required"),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description is required")
+    .max(300, "Description must be at most 300 characters"),
   amount: z
     .union([z.number(), z.string()])
     .refine(
       (val) => {
+        if (typeof val === "string" && val.trim().length === 0) {
+          return false;
+        }
         const n = Number(val);
-        return !Number.isNaN(n) && n > 0;
+        return Number.isFinite(n) && n > 0 && n <= MAX_TRANSACTION_AMOUNT;
       },
-      { message: "amount must be greater than 0" },
+      { message: "amount must be greater than 0 and at most 9999999999.99" },
     )
     .transform((val) => Number(val).toFixed(2)),
   flow: z.enum(["income", "expense", "invest"]).default("expense"),
@@ -38,7 +45,12 @@ export const createTransactionSchema = z.object({
   categoryId: z.number().int().positive().nullable().optional(),
   paymentMethodId: z.number().int().positive().nullable().optional(),
   recurringTemplateId: z.number().int().positive().nullable().optional(),
-  note: z.string().trim().nullable().optional(),
+  note: z
+    .string()
+    .trim()
+    .max(1000, "Note must be at most 1000 characters")
+    .nullable()
+    .optional(),
   source: z.enum(["web", "shortcut"]).default("web"),
 });
 
@@ -52,7 +64,11 @@ export const batchTransactionItemSchema = z
         "Date must be a valid calendar date in YYYY-MM-DD format",
       ),
     ledgerMonth: ledgerMonthSchema.optional(),
-    description: z.string().trim().min(1, "Description is required"),
+    description: z
+      .string()
+      .trim()
+      .min(1, "Description is required")
+      .max(300, "Description must be at most 300 characters"),
     amount: z
       .union([z.number(), z.string()])
       .refine(
@@ -70,7 +86,12 @@ export const batchTransactionItemSchema = z
     isFixed: z.boolean().default(false),
     categoryId: z.number().int().positive().nullable().optional(),
     paymentMethodId: z.number().int().positive().nullable().optional(),
-    note: z.string().trim().nullable().optional(),
+    note: z
+      .string()
+      .trim()
+      .max(1000, "Note must be at most 1000 characters")
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -88,15 +109,19 @@ export const updateTransactionSchema = z.object({
     .string()
     .trim()
     .min(1, "Description cannot be empty")
+    .max(300, "Description must be at most 300 characters")
     .optional(),
   amount: z
     .union([z.number(), z.string()])
     .refine(
       (val) => {
+        if (typeof val === "string" && val.trim().length === 0) {
+          return false;
+        }
         const n = Number(val);
-        return !Number.isNaN(n) && n > 0;
+        return Number.isFinite(n) && n > 0 && n <= MAX_TRANSACTION_AMOUNT;
       },
-      { message: "amount must be greater than 0" },
+      { message: "amount must be greater than 0 and at most 9999999999.99" },
     )
     .transform((val) => Number(val).toFixed(2))
     .optional(),
@@ -104,7 +129,12 @@ export const updateTransactionSchema = z.object({
   isFixed: z.boolean().optional(),
   categoryId: z.number().int().positive().nullable().optional(),
   paymentMethodId: z.number().int().positive().nullable().optional(),
-  note: z.string().trim().nullable().optional(),
+  note: z
+    .string()
+    .trim()
+    .max(1000, "Note must be at most 1000 characters")
+    .nullable()
+    .optional(),
   recurringTemplateId: z.unknown().optional(),
   source: z.unknown().optional(),
 });
@@ -118,10 +148,13 @@ export const logRecurringTemplateSchema = z.object({
     .union([z.number(), z.string()])
     .refine(
       (val) => {
+        if (typeof val === "string" && val.trim().length === 0) {
+          return false;
+        }
         const n = Number(val);
-        return !Number.isNaN(n) && n > 0;
+        return Number.isFinite(n) && n > 0 && n <= MAX_TRANSACTION_AMOUNT;
       },
-      { message: "amount must be greater than 0" },
+      { message: "amount must be greater than 0 and at most 9999999999.99" },
     )
     .transform((val) => Number(val).toFixed(2))
     .optional(),

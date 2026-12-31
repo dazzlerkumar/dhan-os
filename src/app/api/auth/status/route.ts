@@ -1,18 +1,17 @@
 import { NextResponse } from "next/server";
-import { getSession, hasAdminUser } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 
 export async function GET() {
   try {
-    const [hasAdmin, session] = await Promise.all([
-      hasAdminUser(),
-      getSession(),
-    ]);
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ authenticated: false }, { status: 200 });
+    }
 
     return NextResponse.json(
       {
-        needsSetup: !hasAdmin,
-        authenticated: Boolean(session),
-        user: session ? { email: session.email } : null,
+        authenticated: true,
+        user: { email: session.email },
       },
       { status: 200 },
     );
