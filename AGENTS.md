@@ -1,3 +1,9 @@
+
+# Session Boot Protocol (MANDATORY)
+Before answering, planning, editing files, or running commands in a new session:
+1. Read `.agents/rules/session-start.md` 
+
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
