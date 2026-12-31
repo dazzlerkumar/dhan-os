@@ -29,39 +29,73 @@ export const PAYMENT_KINDS: { label: string; value: PaymentKind }[] = [
   { label: "Cash", value: "cash" },
 ];
 
-export const CATEGORY_PALETTE = [
-  { label: "Violet", hex: "#713CE9" },
-  { label: "Coral", hex: "#E9713C" },
-  { label: "Emerald", hex: "#10B981" },
-  { label: "Sky", hex: "#0EA5E9" },
-  { label: "Indigo", hex: "#6366F1" },
-  { label: "Rose", hex: "#F43F5E" },
-  { label: "Amber", hex: "#F59E0B" },
-  { label: "Teal", hex: "#14B8A6" },
-  { label: "Fuchsia", hex: "#D946EF" },
-  { label: "Slate", hex: "#64748B" },
+export interface PaletteSwatch {
+  label: string;
+  hex: string;
+}
+
+export const CATEGORY_PALETTE_GROUPS: {
+  label: string;
+  swatches: PaletteSwatch[];
+}[] = [
+  {
+    label: "Core",
+    swatches: [
+      { label: "Indigo", hex: "#4F46E5" },
+      { label: "Cobalt", hex: "#2563EB" },
+      { label: "Cerulean", hex: "#0284C7" },
+      { label: "Ochre", hex: "#CA8A04" },
+      { label: "Coral", hex: "#E9713C" },
+      { label: "Terracotta", hex: "#B45309" },
+    ],
+  },
+  {
+    label: "Accents",
+    swatches: [
+      { label: "Violet", hex: "#7C3AED" },
+      { label: "Orchid", hex: "#A855F7" },
+      { label: "Berry", hex: "#DB2777" },
+      { label: "Pink", hex: "#EC4899" },
+      { label: "Rose", hex: "#E11D48" },
+      { label: "Teal", hex: "#0D9488" },
+    ],
+  },
+  {
+    label: "Flow & Neutral",
+    swatches: [
+      { label: "Cyan", hex: "#0891B2" },
+      { label: "Soft Indigo", hex: "#6366F1" },
+      { label: "Mint", hex: "#10B981" },
+      { label: "Taupe", hex: "#78716C" },
+      { label: "Slate", hex: "#64748B" },
+      { label: "Stone", hex: "#94A3B8" },
+    ],
+  },
 ];
 
+export const CATEGORY_PALETTE: PaletteSwatch[] =
+  CATEGORY_PALETTE_GROUPS.flatMap((group) => group.swatches);
+
 export const STARTER_CATEGORIES = [
-  { name: "Groceries", defaultType: "variable" as const, color: "#10B981" },
+  { name: "Groceries", defaultType: "variable" as const, color: "#CA8A04" },
   {
     name: "Bills & Utilities",
     defaultType: "fixed" as const,
-    color: "#F59E0B",
+    color: "#2563EB",
   },
-  { name: "Rent & Housing", defaultType: "fixed" as const, color: "#713CE9" },
+  { name: "Rent & Housing", defaultType: "fixed" as const, color: "#4F46E5" },
   {
     name: "Transport & Fuel",
     defaultType: "variable" as const,
-    color: "#0EA5E9",
+    color: "#0284C7",
   },
   { name: "Dining & Food", defaultType: "variable" as const, color: "#E9713C" },
-  { name: "Entertainment", defaultType: "variable" as const, color: "#F43F5E" },
-  { name: "Shopping", defaultType: "variable" as const, color: "#6366F1" },
+  { name: "Entertainment", defaultType: "variable" as const, color: "#EC4899" },
+  { name: "Shopping", defaultType: "variable" as const, color: "#A855F7" },
   {
     name: "Investments & SIP",
     defaultType: "fixed" as const,
-    color: "#14B8A6",
+    color: "#6366F1",
   },
   { name: "Miscellaneous", defaultType: "variable" as const, color: "#64748B" },
 ];
