@@ -113,11 +113,31 @@ Server resolves `category`/`paymentMethod` by name to their IDs, defaults `date`
 | `/settings` | Categories, payment methods, cards, API tokens, CSV import |
 | `/login` | Session auth |
 
-## 8. Migration
+## 8. Migration (Backfill Completed)
 
-One-time CSV importer under `/settings`: upload a monthly sheet export, map columns (Date → date, Expenses → description, Amount → amount, Category → category name, Spent W/ → flow/kind, Bank → payment method name), preview parsed rows, confirm insert. Categories/payment methods not yet in the DB are created on the fly during import rather than blocking it.
+Historical Google Sheets backfill completed on `2027-01-01` via offline idempotent CLI scripts (`scripts/backfill/extract.py` + `scripts/backfill/load.mjs`) instead of a `/settings` CSV uploader. Pre-backfill portable `pg_dump` snapshot taken outside repo before write.
 
-## 9. Open Source / Self-Hosting
+Scope loaded:
+- **Range**: `2022-08` to `2026-12` (42 monthly tabs; 11 months absent in source workbook).
+- **Template adapters**: `v1` (`Aug 22`–`Aug 25`, 26 tabs), `v2` (`Sep 25`–`Mar 26`, 7 tabs), `v3` (`Apr 26`–`Dec 26`, 9 tabs).
+- **Volume**: `2,942` transactions (`source = 'web'`, explicit `ledger_month = tab YYYY-MM`, deterministic `client_id = gsheet_<YYYYMM>_r<row>`) and `55` `credit_card_statements` rows.
+- **Mapping rules**:
+  - `flow = 'invest'` separated from consumption `expense` (`Invested`, `Invest/Savings`, `Invest` -> `Investments & SIP`).
+  - Existing DB `categories` and `payment_methods` reused; missing legacy credit cards created (`HDFC Paytm`, `HDFC UPI` active; `Credit (Legacy)` with `active = false`).
+  - Explicit `Sibling Education` override (`75` rows, excluding clothing/recharges/medical/`Abhishek Grocery`) and standalone `Personal Interests` (`23` rows).
+  - `CC Bill` lump-sum rows in `v1` (`Apr 24`–`May 25`) retained as `expense` (no itemized swipes in source tabs).
+  - `rewards` kept `0.00` for `v2` and pre-`Sep 26` `v3` months lacking `Rewards` column.
+- **Skipped / excluded**: `MAIN` tab (raw account numbers + net worth), `Jan 27`, hidden `Alag`, 1 shifted non-tx row (`Nov 23` R40), 1 zero-amount row (`Sep 25` R23).
+- **Extra income cells**: summary-only deltas outside tx rows flagged for manual add (`Oct 26` `+₹2,500`, `Nov 26` `+₹3,000`; `Nov 25` `+₹2,808` was prior-month carryover).
+- **Self-hoster CSV UI importer**: deferred (not needed for owner migration).
+
+## 9. Next Iteration — Credit Card Bill Parser & Auto-Fill
+
+Next planned slice: month-scoped upload/paste of fixed structured credit card bills (CSV/PDF/statement exports per card issuer). User selects target `ledger_month`, applies statement document to that month, parses deterministically into preview rows (real purchase `date` preserved; `ledger_month` locked to selected month), reconciles/dedups against already-logged Shortcut/manual transactions, and auto-fills missing transactions + matching `credit_card_statements` row (`spend`, `generated_amount`, `rewards`).
+
+See [cc-bill-parser-brief.md](specs/cc-bill-parser-brief.md) for PM discovery brief, non-goals, privacy rules, and smallest testable slice.
+
+## 10. Open Source / Self-Hosting
 
 Each self-hoster runs their own deploy, so the app stays single-user per instance — no multi-tenancy needed. What does change:
 
@@ -128,9 +148,16 @@ Each self-hoster runs their own deploy, so the app stays single-user per instanc
 - **License: MIT**, recommended default — simpler and more inviting for a personal-scale tool. AGPL is the alternative only if preventing someone from re-hosting it as a paid SaaS without contributing back matters; Firefly III uses AGPL for that reason.
 - **Rate-limit `/api/expenses`** — a leaked or guessed token is a more realistic risk once the code and setup docs are public.
 
-## 10. Open Questions
+## 11. Open Questions
 
-- Does income get logged retroactively for all 48 months during migration, or only going forward?
-- Should the Shortcut's category menu be static (fast, but needs manual updates when categories change) or fetched live via GET on each run (always current, one extra network hop)?
-- Net worth snapshot: manual "freeze this month" button, or a scheduled function that runs automatically on the 1st?
-- MIT vs AGPL — confirm the license call above before the first public commit.
+- Retroactive income across all 42 backfilled months? Deferred; only `Oct 26` (`+₹2,500`) and `Nov 26` (`+₹3,000`) summary-cell deltas flagged for manual/SQL entry.
+- Should Shortcut category menu be static (fast, manual update on category change) or fetched live via `GET` on each run?
+- Net worth snapshot: manual `freeze` / `backfill` shipped; evaluate scheduled auto-freeze later.
+- MIT vs AGPL — confirm before first public commit.
+- CC bill parser v1: confirm first target issuer/format (CSV vs PDF) and whether statement PDFs are password-protected (handle unlock client-side only; never persist passwords or raw PDFs).
+
+## 12. Known Doc Drift (vs Live Code)
+
+- `categories.type` in Section 4 is superseded by `transactions.isFixed` (`categories.defaultType` is creation-time suggestion only).
+- `/api/expenses` in Section 5 is implemented under `/api/transactions` (incl. `/quick` and `/batch`).
+- `net_worth_snapshots` and `salary_partitions` are already live in `src/db/schema.ts`.
