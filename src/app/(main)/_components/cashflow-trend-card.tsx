@@ -1,6 +1,6 @@
 "use client";
 
-import { TrendingUp } from "lucide-react";
+import { EyeOff, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import {
   Area,
@@ -155,6 +155,56 @@ function CashflowTooltip({
   );
 }
 
+interface RoundedBarShapeProps {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  fill?: string;
+  payload?: TrendDatum;
+}
+
+function FixedBarShape({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  fill = "var(--chart-1)",
+  payload,
+}: RoundedBarShapeProps) {
+  if (height <= 0 || width <= 0) return null;
+  const roundTop = (payload?.variable ?? 0) <= 0;
+  const r = roundTop ? Math.min(5, width / 2, height) : 0;
+  if (r === 0) {
+    return (
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        fill={fill}
+        stroke="var(--card)"
+        strokeWidth={1.5}
+      />
+    );
+  }
+  const d = `M${x},${y + height} V${y + r} Q${x},${y} ${x + r},${y} H${x + width - r} Q${x + width},${y} ${x + width},${y + r} V${y + height} Z`;
+  return <path d={d} fill={fill} stroke="var(--card)" strokeWidth={1.5} />;
+}
+
+function VariableBarShape({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  fill = "var(--chart-2)",
+}: RoundedBarShapeProps) {
+  if (height <= 0 || width <= 0) return null;
+  const r = Math.min(5, width / 2, height);
+  const d = `M${x},${y + height} V${y + r} Q${x},${y} ${x + r},${y} H${x + width - r} Q${x + width},${y} ${x + width},${y + r} V${y + height} Z`;
+  return <path d={d} fill={fill} stroke="var(--card)" strokeWidth={1.5} />;
+}
+
 export default function CashflowTrendCard({
   trend,
   snapshots,
@@ -165,7 +215,7 @@ export default function CashflowTrendCard({
 }: CashflowTrendCardProps) {
   if (isLoading) {
     return (
-      <section className="h-[26rem] animate-pulse rounded-3xl border border-border/80 bg-card p-6" />
+      <section className="h-[26rem] animate-pulse rounded-2xl border border-border/80 bg-card p-6" />
     );
   }
 
@@ -181,7 +231,7 @@ export default function CashflowTrendCard({
     remaining: Number.parseFloat(p.remaining) || 0,
   }));
 
-  const monthsWithSpend = points.filter((p) => p.total > 0 || p.available > 0);
+  const hasAnySpend = points.some((p) => p.total > 0);
   const windowMonthKeys = new Set(points.map((p) => p.month));
 
   const sparklineData = [...snapshots]
@@ -201,7 +251,7 @@ export default function CashflowTrendCard({
       : null;
 
   return (
-    <section className="flex h-full flex-col rounded-3xl border border-border/80 bg-card p-5 shadow-2xs sm:p-6">
+    <section className="flex h-full flex-col rounded-2xl border border-border/80 bg-card p-5 shadow-2xs sm:p-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold tracking-tight text-foreground">
@@ -232,7 +282,7 @@ export default function CashflowTrendCard({
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground">
+      <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-foreground/70">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-xs bg-chart-1" />
           Fixed
@@ -247,14 +297,24 @@ export default function CashflowTrendCard({
         </span>
       </div>
 
-      {monthsWithSpend.length === 0 ? (
+      {!hasAnySpend ? (
         <div className="flex min-h-56 flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/80 bg-muted/20 px-6 py-8 text-center">
           <p className="text-sm font-medium text-foreground">
-            No cashflow data in this window
+            No expenses logged in this window
           </p>
           <p className="max-w-xs text-xs text-muted-foreground">
-            Log transactions or configure your expense partition in Settings to
-            see your burn trend.
+            Log transactions to compare fixed and variable burn against your
+            expense envelope.
+          </p>
+        </div>
+      ) : hideAmounts ? (
+        <div className="flex min-h-56 flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/70 bg-muted/15 px-6 py-8 text-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+            <EyeOff className="h-4.5 w-4.5" aria-hidden="true" />
+          </div>
+          <p className="text-sm font-medium text-foreground">Amounts hidden</p>
+          <p className="text-xs text-muted-foreground">
+            Chart bars and envelope curve masked for privacy.
           </p>
         </div>
       ) : (
@@ -280,10 +340,8 @@ export default function CashflowTrendCard({
                 tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                 tickLine={false}
                 axisLine={false}
-                width={hideAmounts ? 44 : 62}
-                tickFormatter={(val: number) =>
-                  hideAmounts ? "•••" : formatCompactINR(val)
-                }
+                width={62}
+                tickFormatter={(val: number) => formatCompactINR(val)}
               />
               <Tooltip
                 cursor={{ fill: "var(--muted)", opacity: 0.35 }}
@@ -293,14 +351,14 @@ export default function CashflowTrendCard({
                 dataKey="fixed"
                 stackId="spend"
                 fill="var(--chart-1)"
-                radius={[0, 0, 4, 4]}
+                shape={<FixedBarShape />}
                 maxBarSize={32}
               />
               <Bar
                 dataKey="variable"
                 stackId="spend"
                 fill="var(--chart-2)"
-                radius={[6, 6, 0, 0]}
+                shape={<VariableBarShape />}
                 maxBarSize={32}
               />
               <Line
@@ -355,7 +413,7 @@ export default function CashflowTrendCard({
           </p>
         </div>
 
-        {sparklineData.length >= 2 ? (
+        {sparklineData.length >= 2 && !hideAmounts ? (
           <Link
             href={pathsConfig.main.netWorth}
             aria-label="View full net worth growth chart"
@@ -396,6 +454,13 @@ export default function CashflowTrendCard({
                 />
               </AreaChart>
             </ResponsiveContainer>
+          </Link>
+        ) : sparklineData.length >= 2 && hideAmounts ? (
+          <Link
+            href={pathsConfig.main.netWorth}
+            className="inline-flex h-10 items-center justify-center rounded-xl border border-dashed border-border/70 px-4 text-xs text-muted-foreground hover:text-foreground sm:w-44"
+          >
+            Sparkline hidden
           </Link>
         ) : (
           <Link

@@ -24,6 +24,7 @@ interface RecentTransactionsCardProps {
   categories: CategoryLookupItem[];
   paymentMethods: PaymentMethodLookupItem[];
   isLoading: boolean;
+  isRefreshing: boolean;
   hideAmounts: boolean;
 }
 
@@ -32,6 +33,7 @@ export default function RecentTransactionsCard({
   categories,
   paymentMethods,
   isLoading,
+  isRefreshing,
   hideAmounts,
 }: RecentTransactionsCardProps) {
   const categoryMap = new Map<number, CategoryLookupItem>();
@@ -42,7 +44,7 @@ export default function RecentTransactionsCard({
 
   if (isLoading) {
     return (
-      <section className="rounded-3xl border border-border/80 bg-card p-6">
+      <section className="rounded-2xl border border-border/70 bg-card/65 p-6">
         <div className="mb-4 h-5 w-40 animate-pulse rounded bg-muted" />
         <div className="space-y-3">
           {["r1", "r2", "r3", "r4", "r5"].map((key) => (
@@ -57,7 +59,12 @@ export default function RecentTransactionsCard({
   }
 
   return (
-    <section className="flex h-full flex-col rounded-3xl border border-border/80 bg-card p-5 shadow-2xs sm:p-6">
+    <section
+      className={cn(
+        "flex h-full flex-col rounded-2xl border border-border/70 bg-card/65 p-5 transition-opacity duration-200 sm:p-6",
+        isRefreshing ? "opacity-60" : "opacity-100",
+      )}
+    >
       <div className="mb-4 flex items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold tracking-tight text-foreground">
@@ -112,12 +119,12 @@ export default function RecentTransactionsCard({
                       {tx.description}
                     </span>
                     {tx.flow === "expense" && tx.isFixed ? (
-                      <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                      <span className="rounded-md bg-primary/12 px-1.5 py-0.5 text-[11px] font-medium text-primary">
                         Fixed
                       </span>
                     ) : null}
                     {isInvest ? (
-                      <span className="rounded-md bg-chart-3/12 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-chart-3">
+                      <span className="rounded-md bg-chart-3/14 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-chart-3">
                         Invest
                       </span>
                     ) : null}

@@ -7,6 +7,7 @@ import pathsConfig from "@/app/config/route-paths";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatMonthDisplay } from "@/lib/formatters";
 import { getCurrentMonthIST } from "@/lib/net-worth";
+import { cn } from "@/lib/utils";
 import type { CardListItem } from "@/types/cards";
 import type { RecurringTemplateItem } from "@/types/transactions";
 
@@ -16,6 +17,7 @@ interface ActionQueueCardProps {
   pendingCards: CardListItem[];
   isLoading: boolean;
   hideAmounts: boolean;
+  highlighted?: boolean;
   onRecurringLogged: () => void;
 }
 
@@ -25,6 +27,7 @@ export default function ActionQueueCard({
   pendingCards,
   isLoading,
   hideAmounts,
+  highlighted = false,
   onRecurringLogged,
 }: ActionQueueCardProps) {
   const [loggingId, setLoggingId] = useState<number | null>(null);
@@ -72,7 +75,7 @@ export default function ActionQueueCard({
 
   if (isLoading) {
     return (
-      <section className="rounded-3xl border border-border/80 bg-card p-6">
+      <section className="rounded-2xl border border-border/80 bg-card p-6">
         <div className="mb-4 h-5 w-36 animate-pulse rounded bg-muted" />
         <div className="space-y-3">
           {["a1", "a2", "a3"].map((key) => (
@@ -89,7 +92,10 @@ export default function ActionQueueCard({
   return (
     <section
       id="dashboard-action-queue"
-      className="flex h-full flex-col rounded-3xl border border-border/80 bg-card p-5 shadow-2xs sm:p-6"
+      className={cn(
+        "flex h-full flex-col rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition-shadow duration-300 sm:p-6",
+        highlighted ? "ring-2 ring-primary/50" : "ring-0",
+      )}
     >
       <div className="mb-4 flex items-center justify-between gap-2">
         <div>

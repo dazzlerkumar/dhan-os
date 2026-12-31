@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { getTodayIST } from "@/lib/dates";
 import { formatMonthDisplay } from "@/lib/formatters";
 
 interface DashboardHeaderProps {
@@ -18,6 +19,23 @@ interface DashboardHeaderProps {
   hideAmounts: boolean;
   onToggleHideAmounts: () => void;
   onOpenQuickAdd: () => void;
+}
+
+function getSubtitle(selectedMonth: string): string {
+  const today = getTodayIST();
+  if (today.slice(0, 7) !== selectedMonth) {
+    return "Operating envelope & wealth pulse";
+  }
+  const [yearStr, monthStr, dayStr] = today.split("-");
+  const year = Number.parseInt(yearStr, 10);
+  const monthNum = Number.parseInt(monthStr, 10);
+  const day = Number.parseInt(dayStr, 10);
+  const daysInMonth = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
+  const daysLeft = Math.max(0, daysInMonth - day);
+  if (daysLeft === 0) {
+    return "Last day of cycle · Operating envelope & wealth pulse";
+  }
+  return `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left in cycle · Operating envelope & wealth pulse`;
 }
 
 export default function DashboardHeader({
@@ -35,12 +53,11 @@ export default function DashboardHeader({
           Dashboard
         </h1>
         <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-          {formatMonthDisplay(selectedMonth)} · Operating envelope &amp; wealth
-          pulse
+          {getSubtitle(selectedMonth)}
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Button
           variant="outline"
           onClick={onToggleHideAmounts}

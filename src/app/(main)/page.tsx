@@ -2,7 +2,7 @@
 
 import { RotateCcw, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TransactionDialog from "@/app/(main)/transactions/_components/transaction-dialog";
 import pathsConfig from "@/app/config/route-paths";
 import PageWrapper from "@/components/layout/page-wrapper";
@@ -78,6 +78,16 @@ export default function DashboardPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isUnauthorized, setIsUnauthorized] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [queueHighlighted, setQueueHighlighted] = useState(false);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -299,6 +309,14 @@ export default function DashboardPage() {
     document
       .getElementById("dashboard-action-queue")
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setQueueHighlighted(true);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(
+      () => setQueueHighlighted(false),
+      1600,
+    );
   };
 
   return (
@@ -354,7 +372,9 @@ export default function DashboardPage() {
         selectedMonth={selectedMonth}
         txSummary={txSummary}
         nwSummary={nwSummary}
-        isLoading={isMonthLoading && isStaticLoading}
+        isTxLoading={isMonthLoading && txSummary === null}
+        isNwLoading={isStaticLoading && nwSummary === null}
+        isRefreshing={isMonthLoading}
         hideAmounts={hideAmounts}
       />
 
@@ -366,10 +386,7 @@ export default function DashboardPage() {
         onFocusActionQueue={handleFocusActionQueue}
       />
 
-      <div
-        className="animate-nw-rise grid grid-cols-1 gap-4 lg:grid-cols-12"
-        style={{ animationDelay: "80ms" }}
-      >
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <CashflowTrendCard
             trend={trend}
@@ -383,22 +400,21 @@ export default function DashboardPage() {
         <div className="lg:col-span-4">
           <CategoryMixCard
             items={categoryMix}
-            isLoading={isMonthLoading && categoryMix.length === 0}
+            isLoading={isMonthLoading && txSummary === null}
+            isRefreshing={isMonthLoading && txSummary !== null}
             hideAmounts={hideAmounts}
           />
         </div>
       </div>
 
-      <div
-        className="animate-nw-rise grid grid-cols-1 gap-4 lg:grid-cols-12"
-        style={{ animationDelay: "120ms" }}
-      >
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <RecentTransactionsCard
             transactions={recentTransactions}
             categories={categories}
             paymentMethods={paymentMethods}
-            isLoading={isMonthLoading && recentTransactions.length === 0}
+            isLoading={isMonthLoading && txSummary === null}
+            isRefreshing={isMonthLoading && txSummary !== null}
             hideAmounts={hideAmounts}
           />
         </div>
@@ -407,8 +423,12 @@ export default function DashboardPage() {
             selectedMonth={selectedMonth}
             recurringTemplates={recurringTemplates}
             pendingCards={pendingCards}
-            isLoading={isMonthLoading || isStaticLoading}
+            isLoading={
+              (isMonthLoading && txSummary === null) ||
+              (isStaticLoading && nwSummary === null)
+            }
             hideAmounts={hideAmounts}
+            highlighted={queueHighlighted}
             onRecurringLogged={() => {
               fetchMonthData(selectedMonth);
               fetchTrendData(selectedMonth, windowMonths);

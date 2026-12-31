@@ -4,11 +4,13 @@ import { PieChart } from "lucide-react";
 import Link from "next/link";
 import pathsConfig from "@/app/config/route-paths";
 import { formatCurrency } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
 import type { CategoryBreakdownItem } from "@/types/transactions";
 
 interface CategoryMixCardProps {
   items: CategoryBreakdownItem[];
   isLoading: boolean;
+  isRefreshing: boolean;
   hideAmounts: boolean;
 }
 
@@ -23,11 +25,12 @@ const CHART_FALLBACKS = [
 export default function CategoryMixCard({
   items,
   isLoading,
+  isRefreshing,
   hideAmounts,
 }: CategoryMixCardProps) {
   if (isLoading) {
     return (
-      <section className="h-[26rem] animate-pulse rounded-3xl border border-border/80 bg-card p-6" />
+      <section className="h-[26rem] animate-pulse rounded-2xl border border-border/80 bg-card p-6" />
     );
   }
 
@@ -62,7 +65,12 @@ export default function CategoryMixCard({
       : topFive;
 
   return (
-    <section className="flex h-full flex-col rounded-3xl border border-border/80 bg-card p-5 shadow-2xs sm:p-6">
+    <section
+      className={cn(
+        "flex h-full flex-col rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition-opacity duration-200 sm:p-6",
+        isRefreshing ? "opacity-60" : "opacity-100",
+      )}
+    >
       <div className="mb-5 flex items-start justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold tracking-tight text-foreground">
