@@ -28,6 +28,9 @@ const apiCacheHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactCompiler: true,
+  images: {
+    unoptimized: true,
+  },
   async headers() {
     return [
       {
